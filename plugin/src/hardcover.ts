@@ -209,6 +209,27 @@ async function hardcoverGraphQL(
 	return json;
 }
 
+/** Hardcover's reading statuses, by status id, as written to a note's hardcover_status. */
+export const HARDCOVER_STATUS_NAMES: Record<number, string> = {
+	1: "want-to-read",
+	2: "reading",
+	3: "read",
+	4: "paused",
+	5: "abandoned",
+	6: "ignored",
+};
+
+/** The status of every book in the user's Hardcover library, by Hardcover book id. One request. */
+export async function fetchHardcoverStatuses(token: string): Promise<Map<number, number>> {
+	await rateLimitDelay();
+	const json = await hardcoverGraphQL(`query { me { user_books { book_id status_id } } }`, token);
+	const statuses = new Map<number, number>();
+	for (const ub of json?.data?.me?.[0]?.user_books ?? []) {
+		if (typeof ub?.book_id === "number" && typeof ub?.status_id === "number") statuses.set(ub.book_id, ub.status_id);
+	}
+	return statuses;
+}
+
 /**
  * Validate a Hardcover API token by querying the current user
  */

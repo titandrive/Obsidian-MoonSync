@@ -161,7 +161,9 @@ var init_utils = __esm({
 // src/hardcover.ts
 var hardcover_exports = {};
 __export(hardcover_exports, {
+  HARDCOVER_STATUS_NAMES: () => HARDCOVER_STATUS_NAMES,
   batchSearchHardcover: () => batchSearchHardcover,
+  fetchHardcoverStatuses: () => fetchHardcoverStatuses,
   lookupBookBySlug: () => lookupBookBySlug,
   removeHardcoverBook: () => removeHardcoverBook,
   searchHardcoverBooks: () => searchHardcoverBooks,
@@ -288,6 +290,17 @@ async function hardcoverGraphQL(query, token, variables) {
     throw new Error(json.errors[0].message);
   }
   return json;
+}
+async function fetchHardcoverStatuses(token) {
+  var _a, _b, _c, _d;
+  await rateLimitDelay();
+  const json = await hardcoverGraphQL(`query { me { user_books { book_id status_id } } }`, token);
+  const statuses = /* @__PURE__ */ new Map();
+  for (const ub of (_d = (_c = (_b = (_a = json == null ? void 0 : json.data) == null ? void 0 : _a.me) == null ? void 0 : _b[0]) == null ? void 0 : _c.user_books) != null ? _d : []) {
+    if (typeof (ub == null ? void 0 : ub.book_id) === "number" && typeof (ub == null ? void 0 : ub.status_id) === "number")
+      statuses.set(ub.book_id, ub.status_id);
+  }
+  return statuses;
 }
 async function validateHardcoverToken(token) {
   var _a, _b, _c;
@@ -1175,7 +1188,7 @@ async function syncKOReaderHighlights(bookId, editionId, highlights, totalPages,
   onProgress == null ? void 0 : onProgress(toInsert.length, toInsert.length);
   return result;
 }
-var import_obsidian, HARDCOVER_API, STATUS_WANT_TO_READ, STATUS_CURRENTLY_READING, STATUS_READ, STATUS_DNF, MIN_USERS_THRESHOLD, lastRequestTime, USER_BOOK_PARTS, INSERT_USER_BOOK, UPDATE_USER_BOOK_READ, INSERT_USER_BOOK_READ, FIND_USER_BOOK, DELETE_USER_BOOK_READ, DELETE_USER_BOOK;
+var import_obsidian, HARDCOVER_API, STATUS_WANT_TO_READ, STATUS_CURRENTLY_READING, STATUS_READ, STATUS_DNF, MIN_USERS_THRESHOLD, lastRequestTime, HARDCOVER_STATUS_NAMES, USER_BOOK_PARTS, INSERT_USER_BOOK, UPDATE_USER_BOOK_READ, INSERT_USER_BOOK_READ, FIND_USER_BOOK, DELETE_USER_BOOK_READ, DELETE_USER_BOOK;
 var init_hardcover = __esm({
   "src/hardcover.ts"() {
     import_obsidian = require("obsidian");
@@ -1187,6 +1200,14 @@ var init_hardcover = __esm({
     STATUS_DNF = 5;
     MIN_USERS_THRESHOLD = 10;
     lastRequestTime = 0;
+    HARDCOVER_STATUS_NAMES = {
+      1: "want-to-read",
+      2: "reading",
+      3: "read",
+      4: "paused",
+      5: "abandoned",
+      6: "ignored"
+    };
     USER_BOOK_PARTS = `
 	id
 	book_id
@@ -6336,7 +6357,7 @@ __export(main_exports, {
   default: () => MoonSyncPlugin
 });
 module.exports = __toCommonJS(main_exports);
-var import_obsidian10 = require("obsidian");
+var import_obsidian11 = require("obsidian");
 
 // src/types.ts
 var DEFAULT_SETTINGS = {
@@ -6352,14 +6373,8 @@ var DEFAULT_SETTINGS = {
   showReadingProgress: true,
   showHighlightColors: true,
   showCovers: true,
-  showIndex: true,
-  indexNoteTitle: "1. Library Index",
   generateBaseFile: true,
-  baseFileName: "2. Books Database",
-  showCoverCollage: true,
-  coverCollageLimit: 0,
-  // 0 = show all
-  coverCollageSort: "alpha",
+  baseFileName: "Book Browser",
   trackBooksWithoutHighlights: true,
   highlightSort: "position",
   organizeManualBooks: false,
@@ -6427,7 +6442,7 @@ var MoonSyncSettingTab = class extends import_obsidian2.PluginSettingTab {
     const tabs = [
       { id: "configuration", name: "Configuration" },
       { id: "content", name: "Content" },
-      { id: "index-base", name: "Index & base" },
+      { id: "browser", name: "Book browser" },
       { id: "integrations", name: "Hardcover" },
       { id: "about", name: "About" }
     ];
@@ -6443,12 +6458,12 @@ var MoonSyncSettingTab = class extends import_obsidian2.PluginSettingTab {
     });
     const configTab = containerEl.createDiv({ cls: this.activeTab === "configuration" ? "moonsync-tab-content moonsync-tab-visible" : "moonsync-tab-content moonsync-tab-hidden" });
     const contentTab = containerEl.createDiv({ cls: this.activeTab === "content" ? "moonsync-tab-content moonsync-tab-visible" : "moonsync-tab-content moonsync-tab-hidden" });
-    const indexBaseTab = containerEl.createDiv({ cls: this.activeTab === "index-base" ? "moonsync-tab-content moonsync-tab-visible" : "moonsync-tab-content moonsync-tab-hidden" });
+    const browserTab = containerEl.createDiv({ cls: this.activeTab === "browser" ? "moonsync-tab-content moonsync-tab-visible" : "moonsync-tab-content moonsync-tab-hidden" });
     const integrationsTab = containerEl.createDiv({ cls: this.activeTab === "integrations" ? "moonsync-tab-content moonsync-tab-visible" : "moonsync-tab-content moonsync-tab-hidden" });
     const aboutTab = containerEl.createDiv({ cls: this.activeTab === "about" ? "moonsync-tab-content moonsync-tab-visible" : "moonsync-tab-content moonsync-tab-hidden" });
     this.displayConfigurationTab(configTab);
     this.displayContentTab(contentTab);
-    this.displayIndexBaseTab(indexBaseTab);
+    this.displayBrowserTab(browserTab);
     this.displayIntegrationsTab(integrationsTab);
     this.displayAboutTab(aboutTab);
   }
@@ -6655,56 +6670,9 @@ var MoonSyncSettingTab = class extends import_obsidian2.PluginSettingTab {
       })
     );
   }
-  displayIndexBaseTab(container) {
-    new import_obsidian2.Setting(container).setName("Library index").setDesc("Configure the automatically generated index of all your books.").setHeading();
-    new import_obsidian2.Setting(container).setName("Generate library index").setDesc("Create an index note with summary stats and links to all books. Turning this off will delete the existing index note.").addToggle(
-      (toggle) => toggle.setValue(this.plugin.settings.showIndex).onChange(async (value) => {
-        this.plugin.settings.showIndex = value;
-        await this.plugin.saveSettings();
-        if (value) {
-          await this.plugin.refreshIndex();
-        } else {
-          await this.plugin.deleteIndex();
-        }
-      })
-    );
-    new import_obsidian2.Setting(container).setName("Index note title").setDesc("Name of the library index note. Changing this will rename the existing file.").addText(
-      (text2) => text2.setPlaceholder("1. Library Index").setValue(this.plugin.settings.indexNoteTitle).onChange(async (value) => {
-        const oldName = this.plugin.settings.indexNoteTitle;
-        const newName = value || "1. Library Index";
-        if (oldName !== newName) {
-          if (this.plugin.settings.showIndex) {
-            await this.plugin.renameIndex(oldName, newName);
-          }
-          this.plugin.settings.indexNoteTitle = newName;
-          await this.plugin.saveSettings();
-        }
-      })
-    );
-    new import_obsidian2.Setting(container).setName("Show cover collage").setDesc("Display book covers at the top of the library index").addToggle(
-      (toggle) => toggle.setValue(this.plugin.settings.showCoverCollage).onChange(async (value) => {
-        this.plugin.settings.showCoverCollage = value;
-        await this.plugin.saveSettings();
-        await this.plugin.refreshIndex();
-      })
-    );
-    new import_obsidian2.Setting(container).setName("Cover collage limit").setDesc("Maximum number of covers to show (0 = show all)").addText(
-      (text2) => text2.setPlaceholder("0").setValue(String(this.plugin.settings.coverCollageLimit)).onChange(async (value) => {
-        const num2 = parseInt(value) || 0;
-        this.plugin.settings.coverCollageLimit = Math.max(0, num2);
-        await this.plugin.saveSettings();
-        await this.plugin.refreshIndex();
-      })
-    );
-    new import_obsidian2.Setting(container).setName("Cover collage sort").setDesc("How to sort covers in the collage").addDropdown(
-      (dropdown) => dropdown.addOption("alpha", "Alphabetical").addOption("recent", "Most recent").setValue(this.plugin.settings.coverCollageSort).onChange(async (value) => {
-        this.plugin.settings.coverCollageSort = value;
-        await this.plugin.saveSettings();
-        await this.plugin.refreshIndex();
-      })
-    );
-    new import_obsidian2.Setting(container).setName("Obsidian Bases").setDesc("Automatically generate a database configuration file for the Obsidian Bases plugin.").setHeading();
-    new import_obsidian2.Setting(container).setName("Generate base file").setDesc("Automatically create and update the .base file for the Obsidian Bases plugin. Turning this off will delete the existing base file.").addToggle(
+  displayBrowserTab(container) {
+    new import_obsidian2.Setting(container).setName("Book browser").setDesc("A base of all your books: cover cards in tabs (All books, Reading, Finished, By author, Most highlighted), a table, and an Insights tab.").setHeading();
+    new import_obsidian2.Setting(container).setName("Generate book browser").setDesc("Create and update the book browser base. Turning this off will delete it.").addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.generateBaseFile).onChange(async (value) => {
         this.plugin.settings.generateBaseFile = value;
         await this.plugin.saveSettings();
@@ -6715,10 +6683,10 @@ var MoonSyncSettingTab = class extends import_obsidian2.PluginSettingTab {
         }
       })
     );
-    new import_obsidian2.Setting(container).setName("Base file name").setDesc("Name of the .base file (without extension). Changing this will rename the existing file.").addText(
-      (text2) => text2.setPlaceholder("2. Books Database").setValue(this.plugin.settings.baseFileName).onChange(async (value) => {
+    new import_obsidian2.Setting(container).setName("Book browser name").setDesc("Name of the base file (without extension). Changing this will rename the existing file.").addText(
+      (text2) => text2.setPlaceholder("Book Browser").setValue(this.plugin.settings.baseFileName).onChange(async (value) => {
         const oldName = this.plugin.settings.baseFileName;
-        const newName = value || "2. Books Database";
+        const newName = value || "Book Browser";
         if (oldName !== newName) {
           if (this.plugin.settings.generateBaseFile) {
             await this.plugin.renameBase(oldName, newName);
@@ -6945,7 +6913,7 @@ var MoonSyncSettingTab = class extends import_obsidian2.PluginSettingTab {
 };
 
 // src/sync.ts
-var import_obsidian7 = require("obsidian");
+var import_obsidian8 = require("obsidian");
 
 // src/modal.ts
 var import_obsidian4 = require("obsidian");
@@ -7389,13 +7357,13 @@ var SyncSummaryModal = class extends import_obsidian4.Modal {
       app.setting.openTabById("moonsync");
     });
     const buttonContainer = contentEl.createDiv({ cls: "moonsync-button-container" });
-    const openIndexButton = buttonContainer.createEl("button", { text: "Open library" });
-    openIndexButton.addEventListener("click", async () => {
+    const openBrowserButton = buttonContainer.createEl("button", { text: "Open book browser" });
+    openBrowserButton.addEventListener("click", async () => {
       this.close();
-      const indexPath = (0, import_obsidian4.normalizePath)(`${this.settings.outputFolder}/${this.settings.indexNoteTitle}.md`);
-      const file = this.app.vault.getAbstractFileByPath(indexPath);
-      if (file) {
-        await this.app.workspace.openLinkText(indexPath, "", false);
+      const basePath = (0, import_obsidian4.normalizePath)(`${this.settings.outputFolder}/${this.settings.baseFileName}.base`);
+      const file = this.app.vault.getAbstractFileByPath(basePath);
+      if (file instanceof import_obsidian4.TFile) {
+        await this.app.workspace.getLeaf(false).openFile(file);
       }
     });
     const closeButton = buttonContainer.createEl("button", { text: "Done" });
@@ -8615,6 +8583,9 @@ function mergeKOReaderNote(existingContent, bookData, settings, cachedInfo, cove
   const hcHighlightsSyncedAt = existingContent.match(/^hardcover_highlights_synced_at: .+$/m);
   if (hcHighlightsSyncedAt)
     hardcoverFields.push(hcHighlightsSyncedAt[0]);
+  const hcStatus = existingContent.match(/^hardcover_status: .+$/m);
+  if (hcStatus)
+    hardcoverFields.push(hcStatus[0]);
   let fresh = generateKOReaderBookNote(bookData, settings, cachedInfo, coverPath, readingTime);
   if (hardcoverFields.length > 0) {
     fresh = fresh.replace(/\n---\n/, `
@@ -8790,109 +8761,19 @@ function parseCategory(categoryField) {
 function generateFilename(title) {
   return title.replace(/[<>:"/\\|?*]/g, "").replace(/\s+/g, " ").trim().substring(0, 100);
 }
-function generateIndexNote(books, settings, readestBooks) {
-  const allBooks = readestBooks ? [...books, ...readestBooks] : books;
-  const hasBothSources = !!(readestBooks && readestBooks.length > 0 && books.length > 0);
-  const dedupedBooks = allBooks.reduce((acc, b) => {
-    const key = b.book.title.toLowerCase();
-    const existing = acc.get(key);
-    if (!existing) {
-      acc.set(key, b);
-    } else if (!existing.coverPath && b.coverPath) {
-      acc.set(key, b);
-    }
-    return acc;
-  }, /* @__PURE__ */ new Map());
-  const uniqueBooks = [...dedupedBooks.values()];
-  const lines = [];
-  lines.push(`# ${settings.indexNoteTitle}`);
-  lines.push("");
-  if (settings.showCoverCollage) {
-    const booksWithCovers = uniqueBooks.filter((b) => b.coverPath);
-    if (booksWithCovers.length > 0) {
-      let sortedCovers;
-      if (settings.coverCollageSort === "recent") {
-        sortedCovers = [...booksWithCovers].sort((a, b) => {
-          const aTime = a.lastReadTimestamp || 0;
-          const bTime = b.lastReadTimestamp || 0;
-          if (bTime !== aTime)
-            return bTime - aTime;
-          return a.book.title.toLowerCase().localeCompare(b.book.title.toLowerCase());
-        });
-      } else {
-        sortedCovers = [...booksWithCovers].sort(
-          (a, b) => a.book.title.toLowerCase().localeCompare(b.book.title.toLowerCase())
-        );
-      }
-      const coversToShow = settings.coverCollageLimit > 0 ? sortedCovers.slice(0, settings.coverCollageLimit) : sortedCovers;
-      const coverImgs = coversToShow.map((book) => {
-        const noteFilename = generateFilename(book.book.title);
-        return `<a class="internal-link" href="${noteFilename}"><img src="${book.coverPath}" style="height: 120px; width: auto;"></a>`;
-      }).join(" ");
-      lines.push(coverImgs);
-      lines.push("");
-    }
-  }
-  const totalBooks = uniqueBooks.length;
-  const totalHighlights = allBooks.reduce((sum, b) => sum + b.highlights.length, 0);
-  const totalNotes = allBooks.reduce(
-    (sum, b) => sum + b.highlights.filter((h) => h.note && h.note.trim()).length,
-    0
-  );
-  const booksWithProgress = allBooks.filter((b) => b.progress !== null);
-  const avgProgress = booksWithProgress.length > 0 ? booksWithProgress.reduce((sum, b) => sum + (b.progress || 0), 0) / booksWithProgress.length : 0;
-  lines.push("## Summary");
-  lines.push(`- **Books:** ${totalBooks}`);
-  if (hasBothSources) {
-    lines.push(`  - Moon Reader: ${books.length}`);
-    lines.push(`  - KOReader: ${readestBooks.length}`);
-  }
-  lines.push(`- **Highlights:** ${totalHighlights}`);
-  lines.push(`- **Notes:** ${totalNotes}`);
-  if (booksWithProgress.length > 0) {
-    lines.push(`- **Average progress:** ${avgProgress.toFixed(1)}%`);
-  }
-  lines.push("");
-  if (hasBothSources) {
-    appendBookSection(lines, "## Moon Reader", books);
-    lines.push("");
-    appendBookSection(lines, "## KOReader", readestBooks);
-  } else {
-    appendBookSection(lines, "## Books", allBooks);
-  }
-  lines.push("");
-  return lines.join("\n");
-}
-function appendBookSection(lines, heading, books) {
-  lines.push(heading);
-  const sorted = [...books].sort(
-    (a, b) => a.book.title.toLowerCase().localeCompare(b.book.title.toLowerCase())
-  );
-  for (const bookData of sorted) {
-    const rawFilename = bookData.book.filename;
-    const filename = bookData.source ? generateFilename(bookData.book.title) : rawFilename && !rawFilename.includes("/") ? rawFilename : generateFilename(bookData.book.title);
-    const author = bookData.book.author ? ` by ${bookData.book.author}` : "";
-    const progress = bookData.progress !== null ? ` (${bookData.progress.toFixed(0)}%)` : "";
-    const highlightCount = bookData.highlights.length;
-    const noteCount = bookData.highlights.filter((h) => h.note && h.note.trim()).length;
-    const statsText = noteCount > 0 ? `${highlightCount} highlights, ${noteCount} ${noteCount === 1 ? "note" : "notes"}` : `${highlightCount} highlights`;
-    lines.push(`- [[${filename}|${bookData.book.title}]]${author}${progress} \u2014 ${statsText}`);
-  }
-}
 function generateBaseFile(settings) {
   const filters = [
     "filters:",
     "  and:",
     `    - file.inFolder(${JSON.stringify(settings.outputFolder)})`,
-    '    - file.ext == "md"',
-    `    - file.name != ${JSON.stringify(settings.indexNoteTitle)}`
+    '    - file.ext == "md"'
   ].join("\n");
   return `${filters}
 ${BROWSER_BASE}`;
 }
 var BROWSER_BASE = `formulas:
   pct: if(progress, number(progress.toString().replace("%", "")), null)
-  status: if(reading_status == "finished" || formula.pct >= 99.5, "Finished", if(reading_status == "reading" || formula.pct > 0, "Reading", "Not started"))
+  status: if(hardcover_status == "reading", "Reading", if(hardcover_status == "read", "Finished", if(hardcover_status == "abandoned", "Abandoned", if(hardcover_status == "paused", "Paused", if(hardcover_status == "want-to-read", "Want to read", "No status")))))
   details: if(author, author, "") + if(author && formula.pct != null, " \xB7 ", "") + if(formula.pct != null, formula.pct.round() + "%", "")
   year_read: if(last_read && formula.status == "Finished", date(last_read).year, null)
   source: if(manual_note == true, "Manual", if(book_source == "koreader", "KOReader", "Moon Reader"))
@@ -8979,6 +8860,22 @@ views:
     imageAspectRatio: 1.5
     cardSize: 160
   - type: cards
+    name: Abandoned
+    filters:
+      and:
+        - formula.status == "Abandoned"
+    order:
+      - file.name
+      - formula.details
+    sort:
+      - property: last_read
+        direction: DESC
+    icon: book-x
+    image: note.cover
+    imageFit: cover
+    imageAspectRatio: 1.5
+    cardSize: 160
+  - type: cards
     name: By author
     groupBy:
       property: note.author
@@ -9036,14 +8933,56 @@ views:
     icon: chart-bar
 `;
 
-// src/cache.ts
+// src/status.ts
 var import_obsidian5 = require("obsidian");
+init_hardcover();
+async function pullHardcoverStatuses(app, settings) {
+  var _a, _b, _c, _d, _e, _f;
+  if (!settings.hardcoverEnabled || !settings.hardcoverToken)
+    return 0;
+  const statuses = await fetchHardcoverStatuses(settings.hardcoverToken);
+  const root = (0, import_obsidian5.normalizePath)(settings.outputFolder) + "/";
+  let changed = 0;
+  for (const file of app.vault.getMarkdownFiles()) {
+    if (!file.path.startsWith(root))
+      continue;
+    const text2 = await app.vault.read(file);
+    const fm = (_a = /^---\n([\s\S]*?)\n---/.exec(text2)) == null ? void 0 : _a[1];
+    const id = fm ? Number((_b = /^hardcover_id:\s*"?(\d+)"?\s*$/m.exec(fm)) == null ? void 0 : _b[1]) : NaN;
+    if (!Number.isFinite(id))
+      continue;
+    const want = (_d = HARDCOVER_STATUS_NAMES[(_c = statuses.get(id)) != null ? _c : -1]) != null ? _d : null;
+    const have = (_f = (_e = /^hardcover_status:\s*"?([^"\n]*)"?\s*$/m.exec(fm)) == null ? void 0 : _e[1]) != null ? _f : null;
+    if (want === have)
+      continue;
+    await setStatus(app, file, want);
+    changed++;
+  }
+  return changed;
+}
+async function setStatus(app, file, status) {
+  await app.vault.process(file, (text2) => {
+    const m = /^---\n([\s\S]*?)\n---/.exec(text2);
+    if (!m)
+      return text2;
+    let fm = m[1].replace(/^hardcover_status:.*\n?/gm, "").replace(/\n+$/, "");
+    if (status)
+      fm += `
+hardcover_status: "${status}"`;
+    return `---
+${fm}
+---` + text2.slice(m[0].length);
+  });
+}
+
+// src/cache.ts
+var import_obsidian6 = require("obsidian");
 var CACHE_FILE = ".moonsync-cache.json";
 function getCacheKey(title, author) {
   return `${title.toLowerCase()}|${author.toLowerCase()}`;
 }
 async function loadCache(app, outputFolder) {
-  const cachePath = (0, import_obsidian5.normalizePath)(`${outputFolder}/${CACHE_FILE}`);
+  const cachePath = (0, import_obsidian6.normalizePath)(`${outputFolder}/${CACHE_FILE}`);
   try {
     if (await app.vault.adapter.exists(cachePath)) {
       const data = await app.vault.adapter.read(cachePath);
@@ -9055,7 +8994,7 @@ async function loadCache(app, outputFolder) {
   return {};
 }
 async function saveCache(app, outputFolder, cache) {
-  const cachePath = (0, import_obsidian5.normalizePath)(`${outputFolder}/${CACHE_FILE}`);
+  const cachePath = (0, import_obsidian6.normalizePath)(`${outputFolder}/${CACHE_FILE}`);
   try {
     await app.vault.adapter.write(cachePath, JSON.stringify(cache, null, 2));
   } catch (error) {
@@ -9079,11 +9018,11 @@ function setCachedInfo(cache, title, author, info) {
 }
 
 // src/scanner.ts
-var import_obsidian6 = require("obsidian");
+var import_obsidian7 = require("obsidian");
 init_utils();
 async function scanAllBookNotes(app, outputPath) {
   const books = [];
-  const normalizedPath = (0, import_obsidian6.normalizePath)(outputPath);
+  const normalizedPath = (0, import_obsidian7.normalizePath)(outputPath);
   if (!await app.vault.adapter.exists(normalizedPath)) {
     return books;
   }
@@ -9127,105 +9066,6 @@ function parseBookFrontmatter(content, filePath) {
     isReadest: parsed.bookSource === "readest",
     isKOReader: parsed.bookSource === "koreader"
   };
-}
-function scannedBookToBookData(scanned) {
-  const filenameWithExt = scanned.filePath.split("/").pop() || "";
-  const actualFilename = filenameWithExt.replace(/\.md$/, "");
-  const book = {
-    id: 0,
-    title: scanned.title,
-    filename: actualFilename,
-    // Store actual filename for index links
-    author: scanned.author || "",
-    description: "",
-    category: "",
-    thumbFile: "",
-    coverFile: "",
-    addTime: "",
-    favorite: ""
-  };
-  const highlights = [];
-  for (let i = 0; i < scanned.highlightsCount; i++) {
-    highlights.push({
-      id: i,
-      book: scanned.title,
-      filename: "",
-      chapter: 0,
-      position: 0,
-      highlightLength: 0,
-      highlightColor: 0,
-      timestamp: 0,
-      bookmark: "",
-      note: i < scanned.notesCount ? "note" : "",
-      // Mark first N as having notes
-      originalText: "",
-      underline: false,
-      strikethrough: false
-    });
-  }
-  return {
-    book,
-    highlights,
-    statistics: null,
-    progress: scanned.progress,
-    currentChapter: null,
-    lastReadTimestamp: scanned.lastReadTimestamp,
-    coverPath: scanned.coverPath,
-    fetchedDescription: null,
-    publishedDate: null,
-    publisher: null,
-    pageCount: null,
-    genres: null,
-    series: null,
-    isbn10: null,
-    isbn13: null,
-    language: null,
-    previousTitle: null,
-    hardcoverId: null,
-    hardcoverSlug: null
-  };
-}
-function mergeBookLists(moonReaderBooks, scannedBooks) {
-  const result = [...moonReaderBooks];
-  const moonReaderMap = /* @__PURE__ */ new Map();
-  for (const book of result) {
-    moonReaderMap.set(book.book.title.toLowerCase(), book);
-  }
-  function normalizeTitleForMatch(title) {
-    return title.toLowerCase().replace(/[''`]/g, "").replace(/\s+/g, " ").trim();
-  }
-  function findMoonReaderBook(scannedTitle) {
-    const scannedLower = scannedTitle.toLowerCase();
-    const exactMatch = moonReaderMap.get(scannedLower);
-    if (exactMatch)
-      return exactMatch;
-    const scannedNorm = normalizeTitleForMatch(scannedTitle);
-    for (const [moonTitle, book] of moonReaderMap) {
-      if (scannedLower.startsWith(moonTitle) || moonTitle.startsWith(scannedLower)) {
-        return book;
-      }
-      const moonNorm = normalizeTitleForMatch(moonTitle);
-      if (scannedNorm.startsWith(moonNorm) || moonNorm.startsWith(scannedNorm)) {
-        return book;
-      }
-    }
-    return void 0;
-  }
-  for (const scanned of scannedBooks) {
-    const moonReaderBook = findMoonReaderBook(scanned.title);
-    if (moonReaderBook) {
-      const filenameWithExt = scanned.filePath.split("/").pop() || "";
-      const actualFilename = filenameWithExt.replace(/\.md$/, "");
-      moonReaderBook.book.filename = actualFilename;
-      moonReaderBook.book.title = scanned.title;
-      if (scanned.coverPath) {
-        moonReaderBook.coverPath = scanned.coverPath;
-      }
-    } else {
-      result.push(scannedBookToBookData(scanned));
-    }
-  }
-  return result;
 }
 
 // src/sync.ts
@@ -9624,17 +9464,17 @@ function koReaderToBookData(ko, coverVaultPath, effectiveTitle) {
   };
 }
 function getManualOutputPath(settings) {
-  const base = (0, import_obsidian7.normalizePath)(settings.outputFolder);
+  const base = (0, import_obsidian8.normalizePath)(settings.outputFolder);
   if (settings.organizeManualBooks) {
-    return (0, import_obsidian7.normalizePath)(`${base}/Manual Notes`);
+    return (0, import_obsidian8.normalizePath)(`${base}/Manual Notes`);
   }
   return base;
 }
 async function migrateManualBooks(app, settings) {
   if (!settings.organizeManualBooks)
     return;
-  const base = (0, import_obsidian7.normalizePath)(settings.outputFolder);
-  const manualPath = (0, import_obsidian7.normalizePath)(`${base}/Manual Notes`);
+  const base = (0, import_obsidian8.normalizePath)(settings.outputFolder);
+  const manualPath = (0, import_obsidian8.normalizePath)(`${base}/Manual Notes`);
   const searchPaths = Array.from(/* @__PURE__ */ new Set([
     base,
     getMoonReaderOutputPath(settings),
@@ -9667,7 +9507,7 @@ async function migrateManualBooks(app, settings) {
   }
   for (const filePath of toMove) {
     const filename = filePath.split("/").pop();
-    const dest = (0, import_obsidian7.normalizePath)(`${manualPath}/${filename}`);
+    const dest = (0, import_obsidian8.normalizePath)(`${manualPath}/${filename}`);
     try {
       const content = await app.vault.adapter.read(filePath);
       await app.vault.adapter.write(dest, content);
@@ -9677,20 +9517,20 @@ async function migrateManualBooks(app, settings) {
   }
 }
 function getMoonReaderOutputPath(settings) {
-  const base = (0, import_obsidian7.normalizePath)(settings.outputFolder);
+  const base = (0, import_obsidian8.normalizePath)(settings.outputFolder);
   if (settings.moonReaderEnabled && settings.koreaderEnabled) {
-    return (0, import_obsidian7.normalizePath)(`${base}/MoonReader`);
+    return (0, import_obsidian8.normalizePath)(`${base}/MoonReader`);
   }
   return base;
 }
 function getKOReaderOutputPath(settings) {
-  const base = (0, import_obsidian7.normalizePath)(settings.outputFolder);
+  const base = (0, import_obsidian8.normalizePath)(settings.outputFolder);
   if (settings.moonReaderEnabled && settings.koreaderEnabled) {
-    return (0, import_obsidian7.normalizePath)(`${base}/KOReader`);
+    return (0, import_obsidian8.normalizePath)(`${base}/KOReader`);
   }
   return base;
 }
-async function scanCustomBooks(app, baseOutputPath, mrOutputPath, koreaderOutputPath, indexFilename, manualOutputPath) {
+async function scanCustomBooks(app, baseOutputPath, mrOutputPath, koreaderOutputPath, manualOutputPath) {
   const paths = Array.from(/* @__PURE__ */ new Set([baseOutputPath, mrOutputPath, koreaderOutputPath, ...manualOutputPath ? [manualOutputPath] : []]));
   const all = [];
   const seen = /* @__PURE__ */ new Set();
@@ -9698,8 +9538,6 @@ async function scanCustomBooks(app, baseOutputPath, mrOutputPath, koreaderOutput
     const books = await scanAllBookNotes(app, p);
     for (const b of books) {
       if (b.isMoonReader || b.isReadest || b.isKOReader)
-        continue;
-      if (b.filePath.endsWith(indexFilename))
         continue;
       if (seen.has(b.filePath))
         continue;
@@ -9727,9 +9565,9 @@ async function hasNotesWithField(app, folderPath, field) {
   return false;
 }
 async function migrateToSubdirectories(app, settings) {
-  const base = (0, import_obsidian7.normalizePath)(settings.outputFolder);
-  const mrPath = (0, import_obsidian7.normalizePath)(`${base}/MoonReader`);
-  const koreaderPath = (0, import_obsidian7.normalizePath)(`${base}/KOReader`);
+  const base = (0, import_obsidian8.normalizePath)(settings.outputFolder);
+  const mrPath = (0, import_obsidian8.normalizePath)(`${base}/MoonReader`);
+  const koreaderPath = (0, import_obsidian8.normalizePath)(`${base}/KOReader`);
   let listing;
   try {
     listing = await app.vault.adapter.list(base);
@@ -9772,7 +9610,7 @@ async function migrateToSubdirectories(app, settings) {
   }
   for (const filePath of mrFiles) {
     const filename = filePath.split("/").pop();
-    const dest = (0, import_obsidian7.normalizePath)(`${mrPath}/${filename}`);
+    const dest = (0, import_obsidian8.normalizePath)(`${mrPath}/${filename}`);
     try {
       if (await app.vault.adapter.exists(dest)) {
         await app.vault.adapter.remove(filePath);
@@ -9786,7 +9624,7 @@ async function migrateToSubdirectories(app, settings) {
   }
   for (const filePath of koreaderFiles) {
     const filename = filePath.split("/").pop();
-    const dest = (0, import_obsidian7.normalizePath)(`${koreaderPath}/${filename}`);
+    const dest = (0, import_obsidian8.normalizePath)(`${koreaderPath}/${filename}`);
     try {
       if (await app.vault.adapter.exists(dest)) {
         await app.vault.adapter.remove(filePath);
@@ -9798,27 +9636,27 @@ async function migrateToSubdirectories(app, settings) {
     } catch (e) {
     }
   }
-  const cacheSrc = (0, import_obsidian7.normalizePath)(`${base}/.moonsync-cache.json`);
+  const cacheSrc = (0, import_obsidian8.normalizePath)(`${base}/.moonsync-cache.json`);
   if (mrFiles.length > 0 && await app.vault.adapter.exists(cacheSrc)) {
     try {
       const cacheContent = await app.vault.adapter.read(cacheSrc);
-      await app.vault.adapter.write((0, import_obsidian7.normalizePath)(`${mrPath}/.moonsync-cache.json`), cacheContent);
+      await app.vault.adapter.write((0, import_obsidian8.normalizePath)(`${mrPath}/.moonsync-cache.json`), cacheContent);
       await app.vault.adapter.remove(cacheSrc);
     } catch (e) {
     }
   }
-  const coversSrc = (0, import_obsidian7.normalizePath)(`${base}/moonsync-covers`);
+  const coversSrc = (0, import_obsidian8.normalizePath)(`${base}/moonsync-covers`);
   if (await app.vault.adapter.exists(coversSrc)) {
     try {
       const coversListing = await app.vault.adapter.list(coversSrc);
       for (const coverFile of coversListing.files) {
         const coverName = coverFile.split("/").pop();
         const data = await app.vault.adapter.readBinary(coverFile);
-        const destDir = koreaderCovers.includes(coverName) ? (0, import_obsidian7.normalizePath)(`${koreaderPath}/moonsync-covers`) : (0, import_obsidian7.normalizePath)(`${mrPath}/moonsync-covers`);
+        const destDir = koreaderCovers.includes(coverName) ? (0, import_obsidian8.normalizePath)(`${koreaderPath}/moonsync-covers`) : (0, import_obsidian8.normalizePath)(`${mrPath}/moonsync-covers`);
         if (!await app.vault.adapter.exists(destDir)) {
           await app.vault.createFolder(destDir);
         }
-        await app.vault.adapter.writeBinary((0, import_obsidian7.normalizePath)(`${destDir}/${coverName}`), data);
+        await app.vault.adapter.writeBinary((0, import_obsidian8.normalizePath)(`${destDir}/${coverName}`), data);
         await app.vault.adapter.remove(coverFile);
       }
       await app.vault.adapter.rmdir(coversSrc, false);
@@ -9826,7 +9664,7 @@ async function migrateToSubdirectories(app, settings) {
     }
   }
 }
-async function syncFromMoonReader(app, settings, wasmPath, sourceScope, cachedMoonReaderBooks, cachedKOReaderBooks) {
+async function syncFromMoonReader(app, settings, wasmPath, sourceScope) {
   var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r;
   const result = {
     success: false,
@@ -9842,20 +9680,20 @@ async function syncFromMoonReader(app, settings, wasmPath, sourceScope, cachedMo
     errors: [],
     failedBooks: []
   };
-  const progressNotice = new import_obsidian7.Notice("MoonSync: Syncing...", 0);
+  const progressNotice = new import_obsidian8.Notice("MoonSync: Syncing...", 0);
   try {
     if (!settings.moonReaderEnabled && !settings.koreaderEnabled) {
       result.errors.push("No sync source enabled. Enable Moon Reader or KOReader in settings.");
       progressNotice.hide();
       return result;
     }
-    const baseOutputPath = (0, import_obsidian7.normalizePath)(settings.outputFolder);
+    const baseOutputPath = (0, import_obsidian8.normalizePath)(settings.outputFolder);
     if (!await app.vault.adapter.exists(baseOutputPath)) {
       await app.vault.createFolder(baseOutputPath);
       result.isFirstSync = true;
     }
-    const mrSubdirExists = await app.vault.adapter.exists((0, import_obsidian7.normalizePath)(`${baseOutputPath}/MoonReader`));
-    const koreaderSubdirExists = await app.vault.adapter.exists((0, import_obsidian7.normalizePath)(`${baseOutputPath}/KOReader`));
+    const mrSubdirExists = await app.vault.adapter.exists((0, import_obsidian8.normalizePath)(`${baseOutputPath}/MoonReader`));
+    const koreaderSubdirExists = await app.vault.adapter.exists((0, import_obsidian8.normalizePath)(`${baseOutputPath}/KOReader`));
     let hasFlatMrNotes = false;
     let hasFlatKOReaderNotes = false;
     if (settings.koreaderEnabled) {
@@ -9869,8 +9707,8 @@ async function syncFromMoonReader(app, settings, wasmPath, sourceScope, cachedMo
       await migrateToSubdirectories(app, settings);
     }
     await migrateManualBooks(app, settings);
-    const outputPath = useSeparateDirs ? (0, import_obsidian7.normalizePath)(`${baseOutputPath}/MoonReader`) : (0, import_obsidian7.normalizePath)(settings.outputFolder);
-    const koreaderOutputPath = useSeparateDirs ? (0, import_obsidian7.normalizePath)(`${baseOutputPath}/KOReader`) : (0, import_obsidian7.normalizePath)(settings.outputFolder);
+    const outputPath = useSeparateDirs ? (0, import_obsidian8.normalizePath)(`${baseOutputPath}/MoonReader`) : (0, import_obsidian8.normalizePath)(settings.outputFolder);
+    const koreaderOutputPath = useSeparateDirs ? (0, import_obsidian8.normalizePath)(`${baseOutputPath}/KOReader`) : (0, import_obsidian8.normalizePath)(settings.outputFolder);
     let booksWithHighlights = [];
     let booksWithSufficientMetadata = /* @__PURE__ */ new Set();
     if (settings.moonReaderEnabled && sourceScope !== "koreader") {
@@ -9930,7 +9768,7 @@ async function syncFromMoonReader(app, settings, wasmPath, sourceScope, cachedMo
     progressNotice.setMessage("MoonSync: Scanning existing notes...");
     const titleCache = await buildTitleCache(app, outputPath);
     progressNotice.setMessage("MoonSync: Fetching book metadata...");
-    const coversFolder = (0, import_obsidian7.normalizePath)(`${outputPath}/moonsync-covers`);
+    const coversFolder = (0, import_obsidian8.normalizePath)(`${outputPath}/moonsync-covers`);
     let existingCoversSet = /* @__PURE__ */ new Set();
     try {
       if (await app.vault.adapter.exists(coversFolder)) {
@@ -10009,7 +9847,6 @@ async function syncFromMoonReader(app, settings, wasmPath, sourceScope, cachedMo
       baseOutputPath,
       outputPath,
       koreaderOutputPath,
-      `${settings.indexNoteTitle}.md`,
       settings.organizeManualBooks ? getManualOutputPath(settings) : void 0
     );
     if (customBooks.length > 0) {
@@ -10039,7 +9876,7 @@ async function syncFromMoonReader(app, settings, wasmPath, sourceScope, cachedMo
     if (cacheModified) {
       await saveCache(app, outputPath, cache);
     }
-    const koreaderBooksForIndex = [];
+    const koreaderBookData = [];
     if (settings.koreaderEnabled && settings.koreaderSyncPath && sourceScope !== "moonreader") {
       progressNotice.setMessage("MoonSync: Parsing KOReader books...");
       if (!await app.vault.adapter.exists(koreaderOutputPath)) {
@@ -10048,7 +9885,7 @@ async function syncFromMoonReader(app, settings, wasmPath, sourceScope, cachedMo
       const koBooks = await fetchAllBooks(settings.koreaderSyncPath);
       if (koBooks.length > 0) {
         koreaderCache = await loadCache(app, koreaderOutputPath);
-        const koreaderCoversFolder = (0, import_obsidian7.normalizePath)(`${koreaderOutputPath}/moonsync-covers`);
+        const koreaderCoversFolder = (0, import_obsidian8.normalizePath)(`${koreaderOutputPath}/moonsync-covers`);
         const hardcoverToken2 = settings.hardcoverEnabled && settings.hardcoverToken ? settings.hardcoverToken : void 0;
         const coverVaultPaths = /* @__PURE__ */ new Map();
         for (const book of koBooks) {
@@ -10057,7 +9894,7 @@ async function syncFromMoonReader(app, settings, wasmPath, sourceScope, cachedMo
               await app.vault.createFolder(koreaderCoversFolder);
             }
             const coverFilename = `${generateFilename(book.title)}.png`;
-            const coverVaultPath = (0, import_obsidian7.normalizePath)(`${koreaderCoversFolder}/${coverFilename}`);
+            const coverVaultPath = (0, import_obsidian8.normalizePath)(`${koreaderCoversFolder}/${coverFilename}`);
             if (!await app.vault.adapter.exists(coverVaultPath)) {
               try {
                 const coverData = await (0, import_promises7.readFile)(book.coverPath);
@@ -10128,14 +9965,14 @@ async function syncFromMoonReader(app, settings, wasmPath, sourceScope, cachedMo
             }
             const effectiveCachedInfo = getCachedInfo(koreaderCache, book.title, book.author);
             const noteFilename = generateFilename((_e = effectiveCachedInfo == null ? void 0 : effectiveCachedInfo.title) != null ? _e : book.title);
-            const noteFilePath = (0, import_obsidian7.normalizePath)(`${koreaderOutputPath}/${noteFilename}.md`);
+            const noteFilePath = (0, import_obsidian8.normalizePath)(`${koreaderOutputPath}/${noteFilename}.md`);
             const previousTitle = (_f = cachedInfo == null ? void 0 : cachedInfo.title) != null ? _f : book.title;
             const resolvedTitle = (_g = effectiveCachedInfo == null ? void 0 : effectiveCachedInfo.title) != null ? _g : book.title;
             if (previousTitle !== resolvedTitle) {
-              const oldFilePath = (0, import_obsidian7.normalizePath)(`${koreaderOutputPath}/${generateFilename(previousTitle)}.md`);
+              const oldFilePath = (0, import_obsidian8.normalizePath)(`${koreaderOutputPath}/${generateFilename(previousTitle)}.md`);
               if (oldFilePath !== noteFilePath && await app.vault.adapter.exists(oldFilePath)) {
                 const oldFile = app.vault.getAbstractFileByPath(oldFilePath);
-                if (oldFile instanceof import_obsidian7.TFile) {
+                if (oldFile instanceof import_obsidian8.TFile) {
                   if (await app.vault.adapter.exists(noteFilePath)) {
                     await app.vault.delete(oldFile);
                   } else {
@@ -10148,16 +9985,16 @@ async function syncFromMoonReader(app, settings, wasmPath, sourceScope, cachedMo
             const existingCover = noteExists ? parseFrontmatterField((_h = extractFrontmatter(await app.vault.adapter.read(noteFilePath))) != null ? _h : "", "cover") : null;
             if (!coverVaultPath) {
               const downloadedName = `${noteFilename}.jpg`;
-              const downloadedPath = (0, import_obsidian7.normalizePath)(`${koreaderCoversFolder}/${downloadedName}`);
+              const downloadedPath = (0, import_obsidian8.normalizePath)(`${koreaderCoversFolder}/${downloadedName}`);
               let savedCover = null;
               for (const name of /* @__PURE__ */ new Set([generateFilename(book.title), noteFilename])) {
                 for (const ext of ["png", "jpg"]) {
-                  if (!savedCover && await app.vault.adapter.exists((0, import_obsidian7.normalizePath)(`${koreaderCoversFolder}/${name}.${ext}`))) {
+                  if (!savedCover && await app.vault.adapter.exists((0, import_obsidian8.normalizePath)(`${koreaderCoversFolder}/${name}.${ext}`))) {
                     savedCover = `moonsync-covers/${name}.${ext}`;
                   }
                 }
               }
-              if (existingCover && await app.vault.adapter.exists((0, import_obsidian7.normalizePath)(`${koreaderOutputPath}/${existingCover}`))) {
+              if (existingCover && await app.vault.adapter.exists((0, import_obsidian8.normalizePath)(`${koreaderOutputPath}/${existingCover}`))) {
                 coverVaultPath = existingCover;
               } else if (savedCover) {
                 coverVaultPath = savedCover;
@@ -10222,7 +10059,7 @@ async function syncFromMoonReader(app, settings, wasmPath, sourceScope, cachedMo
               koreaderCacheModified = true;
             }
             result.booksProcessed++;
-            koreaderBooksForIndex.push(koReaderToBookData(book, coverVaultPath, effectiveCachedInfo == null ? void 0 : effectiveCachedInfo.title));
+            koreaderBookData.push(koReaderToBookData(book, coverVaultPath, effectiveCachedInfo == null ? void 0 : effectiveCachedInfo.title));
           } catch (error) {
             const errorMsg = error instanceof Error ? error.message : String(error);
             result.failedBooks.push({ title: book.title, error: errorMsg });
@@ -10247,7 +10084,7 @@ async function syncFromMoonReader(app, settings, wasmPath, sourceScope, cachedMo
             const cacheTitle = b.source === "koreader" ? (_a2 = b.previousTitle) != null ? _a2 : b.book.title : b.book.title;
             const cachedBook = getCachedInfo(srcCache, cacheTitle, b.book.author);
             const hcLookupTitle = (cachedBook == null ? void 0 : cachedBook.source) === "hardcover" && cachedBook.title ? cachedBook.title : b.book.title;
-            const filePath = (0, import_obsidian7.normalizePath)(`${srcPath}/${generateFilename(hcLookupTitle)}.md`);
+            const filePath = (0, import_obsidian8.normalizePath)(`${srcPath}/${generateFilename(hcLookupTitle)}.md`);
             let hardcoverId = null;
             let lastSyncedProgress = null;
             try {
@@ -10285,7 +10122,7 @@ async function syncFromMoonReader(app, settings, wasmPath, sourceScope, cachedMo
           return entries;
         };
         const mrEntries = settings.moonReaderEnabled ? await buildEntries(booksWithHighlights, outputPath, cache) : [];
-        const koreaderEntries = koreaderBooksForIndex.length > 0 && koreaderCache ? await buildEntries(koreaderBooksForIndex, koreaderOutputPath, koreaderCache) : [];
+        const koreaderEntries = koreaderBookData.length > 0 && koreaderCache ? await buildEntries(koreaderBookData, koreaderOutputPath, koreaderCache) : [];
         const dedupMap = /* @__PURE__ */ new Map();
         for (const entry of [...mrEntries, ...koreaderEntries]) {
           const key = entry.item.hardcoverId ? `id:${entry.item.hardcoverId}` : `ta:${entry.item.title.toLowerCase()}|${((_m = entry.item.author) != null ? _m : "").toLowerCase()}`;
@@ -10410,7 +10247,7 @@ ${fields.join("\n")}
       try {
         const allBooksWithPaths = [
           ...booksWithHighlights.map((b) => ({ bookData: b, srcPath: outputPath })),
-          ...koreaderBooksForIndex.map((b) => ({ bookData: b, srcPath: koreaderOutputPath }))
+          ...koreaderBookData.map((b) => ({ bookData: b, srcPath: koreaderOutputPath }))
         ];
         let highlightsSynced = 0;
         let highlightsDeleted = 0;
@@ -10424,7 +10261,7 @@ ${fields.join("\n")}
           const cacheTitle = isKOReader ? (_r = bookData.previousTitle) != null ? _r : bookData.book.title : bookData.book.title;
           const cachedBook = getCachedInfo(targetCache, cacheTitle, bookData.book.author);
           const lookupTitle = (cachedBook == null ? void 0 : cachedBook.source) === "hardcover" && cachedBook.title && bookData.source !== "koreader" ? cachedBook.title : bookData.book.title;
-          const filePath = (0, import_obsidian7.normalizePath)(`${srcPath}/${generateFilename(lookupTitle)}.md`);
+          const filePath = (0, import_obsidian8.normalizePath)(`${srcPath}/${generateFilename(lookupTitle)}.md`);
           let hardcoverId = null;
           let editionId = null;
           let lastSyncedAt = null;
@@ -10531,48 +10368,16 @@ hardcover_highlights_synced_at: ${hResult.newSyncedAt}
         console.debug("MoonSync: Hardcover highlights sync failed", error);
       }
     }
-    const indexMoonReaderBooks = sourceScope === "koreader" && booksWithHighlights.length === 0 ? cachedMoonReaderBooks != null ? cachedMoonReaderBooks : booksWithHighlights : booksWithHighlights;
-    const indexKOReaderBooks = sourceScope === "moonreader" && koreaderBooksForIndex.length === 0 ? cachedKOReaderBooks != null ? cachedKOReaderBooks : koreaderBooksForIndex : koreaderBooksForIndex;
-    result.moonReaderBooksForIndex = indexMoonReaderBooks;
-    result.koreaderBooksForIndex = indexKOReaderBooks;
-    if (settings.showIndex) {
-      const indexPath = (0, import_obsidian7.normalizePath)(`${baseOutputPath}/${settings.indexNoteTitle}.md`);
-      const indexExists = await app.vault.adapter.exists(indexPath);
-      const indexFilename = `${settings.indexNoteTitle}.md`;
-      const hasManualBooks = customBooks.length > 0;
-      if (hasManualBooks) {
-        result.manualBooksAdded = customBooks.length;
-      }
-      if (result.booksCreated > 0 || result.booksUpdated > 0 || result.booksDeleted > 0 || !indexExists || hasManualBooks || koreaderBooksForIndex.length > 0) {
-        const mrCoversFolder = (0, import_obsidian7.normalizePath)(`${outputPath}/moonsync-covers`);
-        let mrExistingCovers = /* @__PURE__ */ new Set();
-        try {
-          if (await app.vault.adapter.exists(mrCoversFolder)) {
-            const listing = await app.vault.adapter.list(mrCoversFolder);
-            mrExistingCovers = new Set(listing.files.map((f) => f.split("/").pop() || ""));
-          }
-        } catch (e) {
-        }
-        for (const bookData of booksWithHighlights) {
-          if (!bookData.coverPath) {
-            const coverFilename = `${generateFilename(bookData.book.title)}.jpg`;
-            if (mrExistingCovers.has(coverFilename)) {
-              bookData.coverPath = `moonsync-covers/${coverFilename}`;
-            }
-          }
-        }
-        await updateIndexNote(
-          app,
-          baseOutputPath,
-          indexMoonReaderBooks,
-          settings,
-          indexKOReaderBooks.length > 0 ? indexKOReaderBooks : void 0,
-          customBooks
-        );
-      }
+    if (customBooks.length > 0) {
+      result.manualBooksAdded = customBooks.length;
+    }
+    try {
+      await pullHardcoverStatuses(app, settings);
+    } catch (error) {
+      console.debug("MoonSync: Hardcover status pull failed", error);
     }
     if (settings.generateBaseFile) {
-      const baseFilePath = (0, import_obsidian7.normalizePath)(`${baseOutputPath}/${settings.baseFileName}.base`);
+      const baseFilePath = (0, import_obsidian8.normalizePath)(`${baseOutputPath}/${settings.baseFileName}.base`);
       const baseExists = await app.vault.adapter.exists(baseFilePath);
       if (result.booksCreated > 0 || result.booksUpdated > 0 || result.booksDeleted > 0 || !baseExists) {
         await updateBaseFile(app, baseOutputPath, settings);
@@ -10717,6 +10522,9 @@ function mergeExistingNoteWithHighlights(existingContent, bookData, settings) {
   const hcProgressMatch = existingContent.match(/^hardcover_progress: .+$/m);
   if (hcProgressMatch)
     hardcoverFields.push(hcProgressMatch[0]);
+  const hcStatusMatch = existingContent.match(/^hardcover_status: .+$/m);
+  if (hcStatusMatch)
+    hardcoverFields.push(hcStatusMatch[0]);
   let freshNote = generateBookNote(bookData, settings);
   if (hardcoverFields.length > 0) {
     freshNote = freshNote.replace(/\n---\n/, `
@@ -10771,7 +10579,7 @@ function normalizeBookTitle2(title) {
 async function buildTitleCache(app, outputPath) {
   const cache = [];
   try {
-    const listing = await app.vault.adapter.list((0, import_obsidian7.normalizePath)(outputPath));
+    const listing = await app.vault.adapter.list((0, import_obsidian8.normalizePath)(outputPath));
     for (const filePath of listing.files) {
       if (!filePath.endsWith(".md"))
         continue;
@@ -10802,13 +10610,13 @@ function updateTitleCacheAfterRename(titleCache, oldPath, newPath, newTitle) {
   }
 }
 async function findExistingFile(app, outputPath, preferredFilename, bookTitle, titleCache, previousTitle = null, legacyBasePath) {
-  const preferredPath = (0, import_obsidian7.normalizePath)(`${outputPath}/${preferredFilename}.md`);
+  const preferredPath = (0, import_obsidian8.normalizePath)(`${outputPath}/${preferredFilename}.md`);
   if (await app.vault.adapter.exists(preferredPath)) {
     return preferredPath;
   }
   if (previousTitle) {
     const oldFilename = generateFilename(previousTitle);
-    const oldPath = (0, import_obsidian7.normalizePath)(`${outputPath}/${oldFilename}.md`);
+    const oldPath = (0, import_obsidian8.normalizePath)(`${outputPath}/${oldFilename}.md`);
     if (oldPath !== preferredPath && await app.vault.adapter.exists(oldPath)) {
       try {
         await app.vault.adapter.rename(oldPath, preferredPath);
@@ -10825,7 +10633,7 @@ async function findExistingFile(app, outputPath, preferredFilename, bookTitle, t
     if (previousTitle)
       rootCandidates.push(generateFilename(previousTitle));
     for (const candidateFilename of rootCandidates) {
-      const rootPath = (0, import_obsidian7.normalizePath)(`${legacyBasePath}/${candidateFilename}.md`);
+      const rootPath = (0, import_obsidian8.normalizePath)(`${legacyBasePath}/${candidateFilename}.md`);
       if (await app.vault.adapter.exists(rootPath)) {
         try {
           await app.vault.adapter.rename(rootPath, preferredPath);
@@ -10872,7 +10680,7 @@ async function processBook(app, outputPath, bookData, settings, result, cache, p
   }
   const lookupTitle = (cachedInfo == null ? void 0 : cachedInfo.source) === "hardcover" && cachedInfo.title && cachedInfo.title !== originalTitle && bookData.source !== "koreader" ? cachedInfo.title : bookData.book.title;
   const filename = generateFilename(lookupTitle);
-  const baseOutputPath = (0, import_obsidian7.normalizePath)(settings.outputFolder);
+  const baseOutputPath = (0, import_obsidian8.normalizePath)(settings.outputFolder);
   let filePath = await findExistingFile(app, outputPath, filename, lookupTitle, titleCache, bookData.previousTitle, baseOutputPath);
   let cacheModified = false;
   const hasAttemptedBasicFetch = cachedInfo && (cachedInfo.publishedDate !== void 0 && cachedInfo.publisher !== void 0 && cachedInfo.pageCount !== void 0);
@@ -10944,8 +10752,8 @@ async function processBook(app, outputPath, bookData, settings, result, cache, p
   const shouldFetchMetadata = true;
   if (shouldFetchMetadata) {
     const coverFilename = `${filename}.jpg`;
-    const coversFolder = (0, import_obsidian7.normalizePath)(`${outputPath}/moonsync-covers`);
-    const coverPath = (0, import_obsidian7.normalizePath)(`${coversFolder}/${coverFilename}`);
+    const coversFolder = (0, import_obsidian8.normalizePath)(`${outputPath}/moonsync-covers`);
+    const coverPath = (0, import_obsidian8.normalizePath)(`${coversFolder}/${coverFilename}`);
     let coverExists = bookData.coverPath ? true : await app.vault.adapter.exists(coverPath);
     if (bookData.book.coverFile && !bookData.coverPath) {
       const localCoverData = await getLocalCover(settings.syncPath, bookData.book.coverFile);
@@ -11077,7 +10885,7 @@ async function processBook(app, outputPath, bookData, settings, result, cache, p
   }
   if (bookData.book.title !== originalTitle) {
     const newFilename = generateFilename(bookData.book.title);
-    const newFilePath = (0, import_obsidian7.normalizePath)(`${outputPath}/${newFilename}.md`);
+    const newFilePath = (0, import_obsidian8.normalizePath)(`${outputPath}/${newFilename}.md`);
     if (newFilePath !== filePath) {
       if (fileExists2 && !await app.vault.adapter.exists(newFilePath)) {
         try {
@@ -11150,8 +10958,8 @@ async function processCustomBook(app, outputPath, scannedBook, settings, result,
     result.booksUpdated++;
     if (bookInfo.coverUrl) {
       const coverFilename = `${generateFilename(scannedBook.title)}.jpg`;
-      const coversFolder = (0, import_obsidian7.normalizePath)(`${outputPath}/moonsync-covers`);
-      const coverPath = (0, import_obsidian7.normalizePath)(`${coversFolder}/${coverFilename}`);
+      const coversFolder = (0, import_obsidian8.normalizePath)(`${outputPath}/moonsync-covers`);
+      const coverPath = (0, import_obsidian8.normalizePath)(`${coversFolder}/${coverFilename}`);
       if (!await app.vault.adapter.exists(coverPath)) {
         if (!await app.vault.adapter.exists(coversFolder)) {
           await app.vault.createFolder(coversFolder);
@@ -11218,82 +11026,8 @@ function updateCustomBookFrontmatter(content, bookInfo, settings) {
   lines.push("---");
   return lines.join("\n") + contentAfterFrontmatter;
 }
-async function resolveIndexCovers(app, books, settings) {
-  const base = (0, import_obsidian7.normalizePath)(settings.outputFolder);
-  const subfolders = ["", "MoonReader", "KOReader", "Manual Notes"];
-  return Promise.all(books.map(async (book) => {
-    if (!book.coverPath)
-      return book;
-    const preferred = book.source === "koreader" ? "KOReader" : "MoonReader";
-    for (const sub of [preferred, ...subfolders.filter((s) => s !== preferred)]) {
-      const rel = sub ? `${sub}/${book.coverPath}` : book.coverPath;
-      if (await app.vault.adapter.exists((0, import_obsidian7.normalizePath)(`${base}/${rel}`))) {
-        return { ...book, coverPath: rel };
-      }
-    }
-    return { ...book, coverPath: null };
-  }));
-}
-async function updateIndexNote(app, outputPath, moonReaderBooks, settings, koreaderBooks, customBooks) {
-  const indexPath = (0, import_obsidian7.normalizePath)(`${outputPath}/${settings.indexNoteTitle}.md`);
-  const allMrBooks = customBooks && customBooks.length > 0 ? mergeBookLists(moonReaderBooks, customBooks) : moonReaderBooks;
-  const markdown = generateIndexNote(
-    await resolveIndexCovers(app, allMrBooks, settings),
-    settings,
-    koreaderBooks && await resolveIndexCovers(app, koreaderBooks, settings)
-  );
-  if (await app.vault.adapter.exists(indexPath)) {
-    await app.vault.adapter.write(indexPath, markdown);
-  } else {
-    await app.vault.create(indexPath, markdown);
-  }
-}
-async function refreshIndexNote(app, settings) {
-  if (!settings.showIndex) {
-    new import_obsidian7.Notice("MoonSync: Index generation is disabled in settings");
-    return;
-  }
-  const baseOutputPath = (0, import_obsidian7.normalizePath)(settings.outputFolder);
-  if (!await app.vault.adapter.exists(baseOutputPath)) {
-    new import_obsidian7.Notice("MoonSync: Output folder does not exist");
-    return;
-  }
-  try {
-    const mrOutputPath = getMoonReaderOutputPath(settings);
-    let moonReaderBooks = [];
-    if (settings.moonReaderEnabled && settings.syncPath) {
-      try {
-        moonReaderBooks = await parseAnnotationFiles(settings.syncPath, settings.trackBooksWithoutHighlights);
-      } catch (e) {
-      }
-    }
-    const mrCoversFolder = (0, import_obsidian7.normalizePath)(`${mrOutputPath}/moonsync-covers`);
-    for (const bookData of moonReaderBooks) {
-      if (!bookData.coverPath) {
-        const coverFilename = `${generateFilename(bookData.book.title)}.jpg`;
-        const coverPath = (0, import_obsidian7.normalizePath)(`${mrCoversFolder}/${coverFilename}`);
-        if (await app.vault.adapter.exists(coverPath)) {
-          bookData.coverPath = `moonsync-covers/${coverFilename}`;
-        }
-      }
-    }
-    let koreaderBooks;
-    if (settings.koreaderEnabled && settings.koreaderSyncPath) {
-      try {
-        const koBooks = await fetchAllBooks(settings.koreaderSyncPath);
-        koreaderBooks = koBooks.map((b) => koReaderToBookData(b, null));
-      } catch (e) {
-      }
-    }
-    await updateIndexNote(app, baseOutputPath, moonReaderBooks, settings, koreaderBooks);
-    new import_obsidian7.Notice("MoonSync: Index refreshed");
-  } catch (error) {
-    console.error("MoonSync: Failed to refresh index", error);
-    new import_obsidian7.Notice("MoonSync: Failed to refresh index");
-  }
-}
 async function updateBaseFile(app, outputPath, settings) {
-  const baseFilePath = (0, import_obsidian7.normalizePath)(`${outputPath}/${settings.baseFileName}.base`);
+  const baseFilePath = (0, import_obsidian8.normalizePath)(`${outputPath}/${settings.baseFileName}.base`);
   const content = generateBaseFile(settings);
   if (await app.vault.adapter.exists(baseFilePath)) {
     await app.vault.adapter.write(baseFilePath, content);
@@ -11303,34 +11037,34 @@ async function updateBaseFile(app, outputPath, settings) {
 }
 async function refreshBaseFile(app, settings) {
   if (!settings.generateBaseFile) {
-    new import_obsidian7.Notice("MoonSync: Base file generation is disabled in settings");
+    new import_obsidian8.Notice("MoonSync: Base file generation is disabled in settings");
     return;
   }
-  const outputPath = (0, import_obsidian7.normalizePath)(settings.outputFolder);
+  const outputPath = (0, import_obsidian8.normalizePath)(settings.outputFolder);
   if (!await app.vault.adapter.exists(outputPath)) {
-    new import_obsidian7.Notice("MoonSync: Output folder does not exist");
+    new import_obsidian8.Notice("MoonSync: Output folder does not exist");
     return;
   }
   try {
     await updateBaseFile(app, outputPath, settings);
-    new import_obsidian7.Notice("MoonSync: Base file refreshed");
+    new import_obsidian8.Notice("MoonSync: Base file refreshed");
   } catch (error) {
     console.error("MoonSync: Failed to refresh base file", error);
-    new import_obsidian7.Notice("MoonSync: Failed to refresh base file");
+    new import_obsidian8.Notice("MoonSync: Failed to refresh base file");
   }
 }
 function showSyncResults(app, result, settings) {
   const hasFailedBooks = result.failedBooks && result.failedBooks.length > 0;
   if (result.success) {
     if (result.booksProcessed === 0 && !hasFailedBooks) {
-      new import_obsidian7.Notice("MoonSync: No books with highlights to sync");
+      new import_obsidian8.Notice("MoonSync: No books with highlights to sync");
     } else if (result.isFirstSync || hasFailedBooks) {
       new SyncSummaryModal(app, result, settings).open();
     } else {
       const totalProcessed = result.booksCreated + result.booksUpdated + result.booksDeleted;
       const totalBooks = totalProcessed + result.booksSkipped + result.manualBooksAdded;
       if (totalProcessed === 0) {
-        new import_obsidian7.Notice("MoonSync: All books up to date");
+        new import_obsidian8.Notice("MoonSync: All books up to date");
       } else {
         const parts = [];
         if (result.booksCreated + result.booksUpdated > 0) {
@@ -11342,11 +11076,11 @@ function showSyncResults(app, result, settings) {
         if (result.hardcoverUpdated && result.hardcoverUpdated > 0) {
           parts.push(`Hardcover: ${result.hardcoverUpdated} synced`);
         }
-        new import_obsidian7.Notice(`MoonSync: ${parts.join(", ")} of ${totalBooks} books`);
+        new import_obsidian8.Notice(`MoonSync: ${parts.join(", ")} of ${totalBooks} books`);
       }
     }
   } else {
-    new import_obsidian7.Notice(`MoonSync: Sync failed - ${result.errors[0]}`);
+    new import_obsidian8.Notice(`MoonSync: Sync failed - ${result.errors[0]}`);
   }
   for (const error of result.errors) {
     console.error("MoonSync:", error);
@@ -11421,7 +11155,7 @@ init_utils();
 init_hardcover();
 
 // src/insights.ts
-var import_obsidian8 = require("obsidian");
+var import_obsidian9 = require("obsidian");
 var INSIGHTS_VIEW = "moonsync-insights";
 var num = (v) => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v.replace(/%\s*$/, "")) : NaN;
@@ -11439,13 +11173,16 @@ var year = (v) => {
   const m = /\b(\d{4})\b/.exec(text(v));
   return m ? Number(m[1]) : null;
 };
-function statusOf(fm, pct) {
-  const marked = text(fm.reading_status).toLowerCase();
-  if (marked === "finished" || pct !== null && pct >= 99.5)
-    return "Finished";
-  if (marked === "reading" || pct !== null && pct > 0)
-    return "Reading";
-  return "Not started";
+var STATUS_BY_HARDCOVER = {
+  "reading": "Reading",
+  "read": "Finished",
+  "paused": "Paused",
+  "abandoned": "Abandoned",
+  "want-to-read": "Want to read"
+};
+function statusOf(fm) {
+  var _a;
+  return (_a = STATUS_BY_HARDCOVER[text(fm.hardcover_status).toLowerCase()]) != null ? _a : "No status";
 }
 function ranked(books, keys, limit) {
   var _a;
@@ -11456,7 +11193,7 @@ function ranked(books, keys, limit) {
         groups.set(k, [...(_a = groups.get(k)) != null ? _a : [], b.file]);
   return [...groups].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])).slice(0, limit).map(([label, files]) => ({ label, value: files.length, text: String(files.length), files }));
 }
-var BookInsightsView = class extends import_obsidian8.BasesView {
+var BookInsightsView = class extends import_obsidian9.BasesView {
   constructor(controller, el, actions) {
     super(controller);
     this.el = el;
@@ -11472,7 +11209,7 @@ var BookInsightsView = class extends import_obsidian8.BasesView {
     const byKey = /* @__PURE__ */ new Map();
     for (const entry of this.data.data) {
       const file = entry.file;
-      if (!(file instanceof import_obsidian8.TFile) || file.extension !== "md")
+      if (!(file instanceof import_obsidian9.TFile) || file.extension !== "md")
         continue;
       const fm = (_b = (_a = this.app.metadataCache.getFileCache(file)) == null ? void 0 : _a.frontmatter) != null ? _b : {};
       const pct = num(fm.progress);
@@ -11482,7 +11219,7 @@ var BookInsightsView = class extends import_obsidian8.BasesView {
         pct,
         title: text(fm.title) || file.basename,
         author: text(fm.author),
-        status: statusOf(fm, pct),
+        status: statusOf(fm),
         lastRead: time(fm.last_read),
         pages: num(fm.page_count),
         highlights: (_c = num(fm.highlights_count)) != null ? _c : 0,
@@ -11498,8 +11235,8 @@ var BookInsightsView = class extends import_obsidian8.BasesView {
         const better = ((_d = book.pct) != null ? _d : -1) > ((_e = had.pct) != null ? _e : -1) || ((_f = book.pct) != null ? _f : -1) === ((_g = had.pct) != null ? _g : -1) && ((_h = book.lastRead) != null ? _h : 0) > ((_i = had.lastRead) != null ? _i : 0);
         const keep = better ? book : had;
         keep.highlights = Math.max(book.highlights, had.highlights);
-        if (book.status === "Finished" || had.status === "Finished")
-          keep.status = "Finished";
+        if (keep.status === "No status")
+          keep.status = (better ? had : book).status;
         keep.genres = keep.genres.length ? keep.genres : (better ? had : book).genres;
         keep.pages = (_j = keep.pages) != null ? _j : (better ? had : book).pages;
         byKey.set(key, keep);
@@ -11549,7 +11286,7 @@ var BookInsightsView = class extends import_obsidian8.BasesView {
           const head = c.createDiv({ cls: "moonsync-insights-card-head" });
           const t = head.createDiv({ cls: "moonsync-insights-card-title" });
           if (icon)
-            (0, import_obsidian8.setIcon)(t.createSpan({ cls: "moonsync-insights-icon" }), icon);
+            (0, import_obsidian9.setIcon)(t.createSpan({ cls: "moonsync-insights-icon" }), icon);
           t.createSpan({ text: title2 });
           if (note)
             head.createDiv({ cls: "moonsync-insights-card-note", text: note });
@@ -11572,6 +11309,9 @@ var BookInsightsView = class extends import_obsidian8.BasesView {
     overview.tile("Books", String(books.length), `by ${plural(authors.size, "author")}`, () => this.actions.view("All books"));
     overview.tile("Finished", String(finished.length), `${finishedThisYear.length} in ${thisYear}`, () => this.actions.view("Finished"));
     overview.tile("Reading", String(reading.length), void 0, () => this.actions.view("Reading"));
+    const abandoned = books.filter((b) => b.status === "Abandoned");
+    if (abandoned.length)
+      overview.tile("Abandoned", String(abandoned.length), void 0, () => this.actions.view("Abandoned"));
     overview.tile("Highlights", thousands(highlights), `in ${plural(highlighted.length, "book")}`, () => this.actions.view("Most highlighted"));
     if (pagesRead > 0)
       overview.tile("Pages read", thousands(pagesRead), "from progress and page counts");
@@ -11595,7 +11335,7 @@ var BookInsightsView = class extends import_obsidian8.BasesView {
         if (url)
           pic.createEl("img", { attr: { src: url, alt: "", loading: "lazy" } });
         else
-          (0, import_obsidian8.setIcon)(pic, "book");
+          (0, import_obsidian9.setIcon)(pic, "book");
         item.createDiv({ cls: "moonsync-insights-cover-name", text: b.title });
         const bar = item.createDiv({ cls: "moonsync-insights-progress" });
         bar.createDiv({ cls: "moonsync-insights-progress-fill" }).style.width = `${Math.min(100, Math.max(2, (_a = b.pct) != null ? _a : 0))}%`;
@@ -11607,11 +11347,11 @@ var BookInsightsView = class extends import_obsidian8.BasesView {
       }
     }
     const readingSec = section("Reading");
-    const status = ["Finished", "Reading", "Not started"].map((s) => {
+    const status = ["Reading", "Finished", "Paused", "Abandoned", "Want to read", "No status"].map((s) => {
       const files = books.filter((b) => b.status === s).map((b) => b.file);
       return { label: s, value: files.length, text: String(files.length), files };
-    });
-    this.bars(readingSec.card("Status"), status);
+    }).filter((r) => r.value > 0);
+    this.bars(readingSec.card("Status", "From Hardcover"), status);
     const years = ranked(finished.filter((b) => b.lastRead !== null), (b) => [String(new Date(b.lastRead).getFullYear())], 50).sort((a, b) => Number(b.label) - Number(a.label));
     if (years.length)
       this.bars(readingSec.card("Finished per year", "By last read date"), years);
@@ -11666,7 +11406,7 @@ var BookInsightsView = class extends import_obsidian8.BasesView {
       const files = (_a = row.files) != null ? _a : [];
       if (files.length === 1)
         return this.actions.open(files[0]);
-      const menu = new import_obsidian8.Menu();
+      const menu = new import_obsidian9.Menu();
       for (const f of [...files].sort((a, b) => a.basename.localeCompare(b.basename))) {
         menu.addItem((item) => item.setTitle(f.basename).setIcon("book").onClick(() => this.actions.open(f)));
       }
@@ -11681,8 +11421,8 @@ function coverUrl(app, b) {
     return null;
   if (/^https?:\/\//.test(cover))
     return cover;
-  const file = (_c = app.metadataCache.getFirstLinkpathDest(cover, b.file.path)) != null ? _c : app.vault.getAbstractFileByPath((0, import_obsidian8.normalizePath)(`${(_b = (_a = b.file.parent) == null ? void 0 : _a.path) != null ? _b : ""}/${cover}`));
-  return file instanceof import_obsidian8.TFile ? app.vault.getResourcePath(file) : null;
+  const file = (_c = app.metadataCache.getFirstLinkpathDest(cover, b.file.path)) != null ? _c : app.vault.getAbstractFileByPath((0, import_obsidian9.normalizePath)(`${(_b = (_a = b.file.parent) == null ? void 0 : _a.path) != null ? _b : ""}/${cover}`));
+  return file instanceof import_obsidian9.TFile ? app.vault.getResourcePath(file) : null;
 }
 function barList(el, rows, onClick) {
   var _a;
@@ -11713,27 +11453,34 @@ function bookList(el, rows, open) {
 }
 
 // src/browser.ts
-var import_obsidian9 = require("obsidian");
+var import_obsidian10 = require("obsidian");
 var BROWSER_CLASS = "moonsync-book-browser";
 var SEARCH_ITEM = "moonsync-search-item";
 var PLACEHOLDER = "Search books";
 var BookBrowser = class {
-  constructor(plugin, browserPath) {
+  /** `onOpen`: run when the browser is opened (at most every 5 minutes), to pull fresh reading statuses. */
+  constructor(plugin, browserPath, onOpen) {
     this.plugin = plugin;
     this.browserPath = browserPath;
+    this.onOpen = onOpen;
     this.watched = /* @__PURE__ */ new WeakSet();
     this.wired = /* @__PURE__ */ new WeakSet();
     this.focused = /* @__PURE__ */ new WeakSet();
+    this.lastStatusPull = 0;
   }
   get app() {
     return this.plugin.app;
   }
   onload() {
     var _a, _b;
-    const refresh = (0, import_obsidian9.debounce)(() => this.refresh(), 50, true);
+    const refresh = (0, import_obsidian10.debounce)(() => this.refresh(), 50, true);
     this.plugin.registerEvent(this.app.workspace.on("layout-change", refresh));
     this.plugin.registerEvent(this.app.workspace.on("active-leaf-change", refresh));
-    this.plugin.registerEvent(this.app.workspace.on("file-open", refresh));
+    this.plugin.registerEvent(this.app.workspace.on("file-open", (file) => {
+      refresh();
+      if ((file == null ? void 0 : file.path) === (0, import_obsidian10.normalizePath)(this.browserPath()))
+        this.pullOnOpen();
+    }));
     this.app.workspace.onLayoutReady(() => this.refresh());
     this.plugin.register(() => this.clear());
     (_b = (_a = this.plugin).registerBasesView) == null ? void 0 : _b.call(_a, INSIGHTS_VIEW, {
@@ -11753,6 +11500,12 @@ var BookBrowser = class {
       name: "Search books",
       callback: () => void this.searchBooks()
     });
+  }
+  pullOnOpen() {
+    if (!this.onOpen || Date.now() - this.lastStatusPull < 5 * 6e4)
+      return;
+    this.lastStatusPull = Date.now();
+    void this.onOpen().catch((e) => console.debug("MoonSync: status refresh on open failed", e));
   }
   refresh() {
     for (const leaf of this.app.workspace.getLeavesOfType("bases")) {
@@ -11776,7 +11529,7 @@ var BookBrowser = class {
     }
   }
   isBrowser(view) {
-    return view.file instanceof import_obsidian9.TFile && view.file.path === (0, import_obsidian9.normalizePath)(this.browserPath());
+    return view.file instanceof import_obsidian10.TFile && view.file.path === (0, import_obsidian10.normalizePath)(this.browserPath());
   }
   sync(view) {
     var _a, _b;
@@ -11831,7 +11584,7 @@ var BookBrowser = class {
           apply();
         });
     }
-    if (!this.focused.has(view) && !import_obsidian9.Platform.isMobile && ((_b = this.app.workspace.getMostRecentLeaf()) == null ? void 0 : _b.view) === view) {
+    if (!this.focused.has(view) && !import_obsidian10.Platform.isMobile && ((_b = this.app.workspace.getMostRecentLeaf()) == null ? void 0 : _b.view) === view) {
       this.focused.add(view);
       window.setTimeout(() => search.focus(), 0);
     }
@@ -11850,7 +11603,7 @@ var BookBrowser = class {
     if (inToolbar) {
       if (!item)
         item = createDiv({ cls: `bases-toolbar-item ${SEARCH_ITEM}` });
-      if (import_obsidian9.Platform.isMobile) {
+      if (import_obsidian10.Platform.isMobile) {
         if (item.parentElement !== row)
           row.appendChild(item);
       } else if (item.parentElement !== toolbar) {
@@ -11866,7 +11619,7 @@ var BookBrowser = class {
   }
   /** Opens the browser (if it isn't open) and puts the cursor in its search box. */
   async searchBooks() {
-    const path = (0, import_obsidian9.normalizePath)(this.browserPath());
+    const path = (0, import_obsidian10.normalizePath)(this.browserPath());
     const find = () => this.app.workspace.getLeavesOfType("bases").find((l) => {
       var _a;
       return ((_a = l.view.file) == null ? void 0 : _a.path) === path;
@@ -11874,7 +11627,7 @@ var BookBrowser = class {
     let leaf = find();
     if (!leaf) {
       const file = this.app.vault.getAbstractFileByPath(path);
-      if (!(file instanceof import_obsidian9.TFile))
+      if (!(file instanceof import_obsidian10.TFile))
         return;
       leaf = this.app.workspace.getLeaf(false);
       await leaf.openFile(file);
@@ -11906,7 +11659,7 @@ var BookBrowser = class {
 // main.ts
 var import_path8 = require("path");
 var import_fs2 = require("fs");
-var MoonSyncPlugin = class extends import_obsidian10.Plugin {
+var MoonSyncPlugin = class extends import_obsidian11.Plugin {
   constructor() {
     super(...arguments);
     this.settings = DEFAULT_SETTINGS;
@@ -11916,18 +11669,38 @@ var MoonSyncPlugin = class extends import_obsidian10.Plugin {
     this.koreaderFileWatcher = null;
     this.koreaderWatchDebounceTimer = null;
     this.isSyncing = false;
-    // Last-known book data per source, reused for the index when a scoped sync (one
-    // source's watcher firing) skips reprocessing the other source entirely.
-    this.cachedMoonReaderBooks = [];
-    this.cachedKOReaderBooks = [];
+    // Files from before the Book Browser replaced the library index and the old base, removed once the vault is ready.
+    this.legacyFiles = [];
   }
   async onload() {
     console.log("MoonSync: BUILD 2026-03-03-B loaded");
     await this.loadSettings();
+    this.app.workspace.onLayoutReady(() => void this.removeLegacyFiles());
     this.addSettingTab(new MoonSyncSettingTab(this.app, this));
     this.updateRibbonIcon();
     this.updateContentVisibility();
-    new BookBrowser(this, () => `${this.settings.outputFolder}/${this.settings.baseFileName}.base`).onload();
+    new BookBrowser(
+      this,
+      () => `${this.settings.outputFolder}/${this.settings.baseFileName}.base`,
+      () => this.isSyncing ? Promise.resolve(0) : pullHardcoverStatuses(this.app, this.settings)
+    ).onload();
+    this.addCommand({
+      id: "refresh-hardcover-status",
+      name: "Refresh Hardcover status",
+      callback: async () => {
+        if (!this.settings.hardcoverEnabled || !this.settings.hardcoverToken) {
+          new import_obsidian11.Notice("MoonSync: Connect Hardcover in settings first");
+          return;
+        }
+        try {
+          const n = await pullHardcoverStatuses(this.app, this.settings);
+          new import_obsidian11.Notice(n ? `MoonSync: Updated the status of ${n} ${n === 1 ? "book" : "books"}` : "MoonSync: Statuses are up to date");
+        } catch (error) {
+          console.error("MoonSync: Hardcover status refresh failed", error);
+          new import_obsidian11.Notice("MoonSync: Couldn't reach Hardcover");
+        }
+      }
+    });
     this.addCommand({
       id: "sync-now",
       name: "Sync now",
@@ -12018,7 +11791,7 @@ var MoonSyncPlugin = class extends import_obsidian10.Plugin {
   }
   async runSync(sourceScope) {
     if (!this.settings.syncPath) {
-      new import_obsidian10.Notice("MoonSync: Please configure the sync path in settings");
+      new import_obsidian11.Notice("MoonSync: Please configure the sync path in settings");
       return;
     }
     if (this.isSyncing) {
@@ -12032,18 +11805,12 @@ var MoonSyncPlugin = class extends import_obsidian10.Plugin {
         this.app,
         this.settings,
         wasmPath,
-        sourceScope,
-        this.cachedMoonReaderBooks,
-        this.cachedKOReaderBooks
+        sourceScope
       );
-      if (result.moonReaderBooksForIndex)
-        this.cachedMoonReaderBooks = result.moonReaderBooksForIndex;
-      if (result.koreaderBooksForIndex)
-        this.cachedKOReaderBooks = result.koreaderBooksForIndex;
       showSyncResults(this.app, result, this.settings);
     } catch (error) {
       console.error("MoonSync sync error:", error);
-      new import_obsidian10.Notice(`MoonSync: Sync failed - ${error}`);
+      new import_obsidian11.Notice(`MoonSync: Sync failed - ${error}`);
     } finally {
       this.isSyncing = false;
     }
@@ -12146,7 +11913,33 @@ var MoonSyncPlugin = class extends import_obsidian10.Plugin {
       data.syncPath = data.dropboxPath;
       delete data.dropboxPath;
     }
+    if (data && ("showIndex" in data || "indexNoteTitle" in data)) {
+      const folder = data.outputFolder || DEFAULT_SETTINGS.outputFolder;
+      this.legacyFiles.push((0, import_obsidian11.normalizePath)(`${folder}/${data.indexNoteTitle || "1. Library Index"}.md`));
+      for (const key of ["showIndex", "indexNoteTitle", "showCoverCollage", "coverCollageLimit", "coverCollageSort"])
+        delete data[key];
+    }
+    if (data && (data.baseFileName === void 0 || data.baseFileName === "2. Books Database")) {
+      const folder = data.outputFolder || DEFAULT_SETTINGS.outputFolder;
+      this.legacyFiles.push((0, import_obsidian11.normalizePath)(`${folder}/2. Books Database.base`));
+      data.baseFileName = DEFAULT_SETTINGS.baseFileName;
+    }
     this.settings = Object.assign({}, DEFAULT_SETTINGS, data);
+  }
+  /** Moves the old index note and base to the trash, writes the Book Browser in their place, and saves settings. */
+  async removeLegacyFiles() {
+    if (!this.legacyFiles.length)
+      return;
+    for (const path of this.legacyFiles) {
+      const file = this.app.vault.getAbstractFileByPath(path);
+      if (file instanceof import_obsidian11.TFile)
+        await this.app.fileManager.trashFile(file);
+    }
+    this.legacyFiles = [];
+    await this.saveSettings();
+    const base = (0, import_obsidian11.normalizePath)(`${this.settings.outputFolder}/${this.settings.baseFileName}.base`);
+    if (this.settings.generateBaseFile && !await this.app.vault.adapter.exists(base))
+      await this.refreshBase();
   }
   async saveSettings() {
     await this.saveData(this.settings);
@@ -12169,14 +11962,14 @@ var MoonSyncPlugin = class extends import_obsidian10.Plugin {
   async createBookNote(bookInfo) {
     var _a, _b, _c, _d, _e, _f, _g;
     const title = bookInfo.title || "Untitled";
-    const progressNotice = new import_obsidian10.Notice("MoonSync: Creating book note...", 0);
+    const progressNotice = new import_obsidian11.Notice("MoonSync: Creating book note...", 0);
     try {
-      const outputPath = (0, import_obsidian10.normalizePath)(this.settings.outputFolder);
+      const outputPath = (0, import_obsidian11.normalizePath)(this.settings.outputFolder);
       const filename = generateFilename(title);
-      const filePath = (0, import_obsidian10.normalizePath)(`${outputPath}/${filename}.md`);
+      const filePath = (0, import_obsidian11.normalizePath)(`${outputPath}/${filename}.md`);
       if (await this.app.vault.adapter.exists(filePath)) {
         progressNotice.hide();
-        new import_obsidian10.Notice(`MoonSync: A note for "${title}" already exists`);
+        new import_obsidian11.Notice(`MoonSync: A note for "${title}" already exists`);
         return;
       }
       if (!await this.app.vault.adapter.exists(outputPath)) {
@@ -12185,12 +11978,12 @@ var MoonSyncPlugin = class extends import_obsidian10.Plugin {
       let coverPath = null;
       if (bookInfo.coverUrl) {
         try {
-          const coversFolder = (0, import_obsidian10.normalizePath)(`${outputPath}/moonsync-covers`);
+          const coversFolder = (0, import_obsidian11.normalizePath)(`${outputPath}/moonsync-covers`);
           if (!await this.app.vault.adapter.exists(coversFolder)) {
             await this.app.vault.createFolder(coversFolder);
           }
           const coverFilename = `${filename}.jpg`;
-          const coverFilePath = (0, import_obsidian10.normalizePath)(`${coversFolder}/${coverFilename}`);
+          const coverFilePath = (0, import_obsidian11.normalizePath)(`${coversFolder}/${coverFilename}`);
           const imageData = await downloadAndResizeCover(bookInfo.coverUrl);
           if (imageData) {
             await this.app.vault.adapter.writeBinary(coverFilePath, imageData);
@@ -12214,10 +12007,7 @@ var MoonSyncPlugin = class extends import_obsidian10.Plugin {
       );
       await this.app.vault.create(filePath, content);
       progressNotice.hide();
-      new import_obsidian10.Notice(`MoonSync: Created note for "${title}"`);
-      if (this.settings.showIndex) {
-        await refreshIndexNote(this.app, this.settings);
-      }
+      new import_obsidian11.Notice(`MoonSync: Created note for "${title}"`);
       const file = this.app.vault.getAbstractFileByPath(filePath);
       if (file) {
         await this.app.workspace.openLinkText(filePath, "", true);
@@ -12225,19 +12015,16 @@ var MoonSyncPlugin = class extends import_obsidian10.Plugin {
     } catch (error) {
       progressNotice.hide();
       console.error("MoonSync: Failed to create book note", error);
-      new import_obsidian10.Notice(`MoonSync: Failed to create book note - ${error}`);
+      new import_obsidian11.Notice(`MoonSync: Failed to create book note - ${error}`);
     }
   }
   async forceResync() {
-    const outputPath = (0, import_obsidian10.normalizePath)(this.settings.outputFolder);
-    const cachePath = (0, import_obsidian10.normalizePath)(`${outputPath}/.moonsync-cache.json`);
+    const outputPath = (0, import_obsidian11.normalizePath)(this.settings.outputFolder);
+    const cachePath = (0, import_obsidian11.normalizePath)(`${outputPath}/.moonsync-cache.json`);
     if (await this.app.vault.adapter.exists(cachePath)) {
       await this.app.vault.adapter.remove(cachePath);
     }
     await this.runSync();
-  }
-  async refreshIndex() {
-    await refreshIndexNote(this.app, this.settings);
   }
   async refreshBase() {
     await refreshBaseFile(this.app, this.settings);
@@ -12245,47 +12032,27 @@ var MoonSyncPlugin = class extends import_obsidian10.Plugin {
   async organizeManualBooks() {
     try {
       await migrateManualBooks(this.app, this.settings);
-      new import_obsidian10.Notice("MoonSync: Manual books organized into Manual Notes/ folder");
+      new import_obsidian11.Notice("MoonSync: Manual books organized into Manual Notes/ folder");
     } catch (error) {
-      new import_obsidian10.Notice("MoonSync: Failed to organize manual books");
+      new import_obsidian11.Notice("MoonSync: Failed to organize manual books");
       console.error("MoonSync: organizeManualBooks failed", error);
     }
   }
-  async deleteIndex() {
-    const outputPath = (0, import_obsidian10.normalizePath)(this.settings.outputFolder);
-    const indexPath = (0, import_obsidian10.normalizePath)(`${outputPath}/${this.settings.indexNoteTitle}.md`);
-    if (await this.app.vault.adapter.exists(indexPath)) {
-      const file = this.app.vault.getAbstractFileByPath(indexPath);
-      if (file) {
-        await this.app.vault.delete(file);
-        new import_obsidian10.Notice("MoonSync: Index note deleted");
-      }
-    }
-  }
   async deleteBase() {
-    const outputPath = (0, import_obsidian10.normalizePath)(this.settings.outputFolder);
-    const basePath = (0, import_obsidian10.normalizePath)(`${outputPath}/${this.settings.baseFileName}.base`);
+    const outputPath = (0, import_obsidian11.normalizePath)(this.settings.outputFolder);
+    const basePath = (0, import_obsidian11.normalizePath)(`${outputPath}/${this.settings.baseFileName}.base`);
     if (await this.app.vault.adapter.exists(basePath)) {
       const file = this.app.vault.getAbstractFileByPath(basePath);
       if (file) {
         await this.app.vault.delete(file);
-        new import_obsidian10.Notice("MoonSync: Base file deleted");
+        new import_obsidian11.Notice("MoonSync: Base file deleted");
       }
     }
   }
-  async renameIndex(oldName, newName) {
-    const outputPath = (0, import_obsidian10.normalizePath)(this.settings.outputFolder);
-    const oldPath = (0, import_obsidian10.normalizePath)(`${outputPath}/${oldName}.md`);
-    const newPath = (0, import_obsidian10.normalizePath)(`${outputPath}/${newName}.md`);
-    const file = this.app.vault.getAbstractFileByPath(oldPath);
-    if (file) {
-      await this.app.fileManager.renameFile(file, newPath);
-    }
-  }
   async renameBase(oldName, newName) {
-    const outputPath = (0, import_obsidian10.normalizePath)(this.settings.outputFolder);
-    const oldPath = (0, import_obsidian10.normalizePath)(`${outputPath}/${oldName}.base`);
-    const newPath = (0, import_obsidian10.normalizePath)(`${outputPath}/${newName}.base`);
+    const outputPath = (0, import_obsidian11.normalizePath)(this.settings.outputFolder);
+    const oldPath = (0, import_obsidian11.normalizePath)(`${outputPath}/${oldName}.base`);
+    const newPath = (0, import_obsidian11.normalizePath)(`${outputPath}/${newName}.base`);
     const file = this.app.vault.getAbstractFileByPath(oldPath);
     if (file) {
       await this.app.fileManager.renameFile(file, newPath);
@@ -12297,24 +12064,24 @@ var MoonSyncPlugin = class extends import_obsidian10.Plugin {
   async importManualExport() {
     const activeFile = this.app.workspace.getActiveFile();
     if (!activeFile) {
-      new import_obsidian10.Notice("MoonSync: No active file to import");
+      new import_obsidian11.Notice("MoonSync: No active file to import");
       return;
     }
-    const progressNotice = new import_obsidian10.Notice("MoonSync: Importing note...", 0);
+    const progressNotice = new import_obsidian11.Notice("MoonSync: Importing note...", 0);
     try {
       const content = await this.app.vault.read(activeFile);
       const exportData = parseManualExport(content);
       if (!exportData) {
         progressNotice.hide();
-        new import_obsidian10.Notice("MoonSync: File is not a valid Moon Reader export");
+        new import_obsidian11.Notice("MoonSync: File is not a valid Moon Reader export");
         return;
       }
-      const outputPath = (0, import_obsidian10.normalizePath)(this.settings.outputFolder);
+      const outputPath = (0, import_obsidian11.normalizePath)(this.settings.outputFolder);
       const filename = generateFilename(exportData.title);
-      const filePath = (0, import_obsidian10.normalizePath)(`${outputPath}/${filename}.md`);
+      const filePath = (0, import_obsidian11.normalizePath)(`${outputPath}/${filename}.md`);
       if (await this.app.vault.adapter.exists(filePath)) {
         progressNotice.hide();
-        new import_obsidian10.Notice(`MoonSync: A note for "${exportData.title}" already exists`);
+        new import_obsidian11.Notice(`MoonSync: A note for "${exportData.title}" already exists`);
         return;
       }
       if (!await this.app.vault.adapter.exists(outputPath)) {
@@ -12331,12 +12098,12 @@ var MoonSyncPlugin = class extends import_obsidian10.Plugin {
       try {
         const bookInfo = await fetchBookInfo(exportData.title, exportData.author);
         if (bookInfo.coverUrl) {
-          const coversFolder = (0, import_obsidian10.normalizePath)(`${outputPath}/moonsync-covers`);
+          const coversFolder = (0, import_obsidian11.normalizePath)(`${outputPath}/moonsync-covers`);
           if (!await this.app.vault.adapter.exists(coversFolder)) {
             await this.app.vault.createFolder(coversFolder);
           }
           const coverFilename = `${filename}.jpg`;
-          const coverFilePath = (0, import_obsidian10.normalizePath)(`${coversFolder}/${coverFilename}`);
+          const coverFilePath = (0, import_obsidian11.normalizePath)(`${coversFolder}/${coverFilename}`);
           const imageData = await downloadCover(bookInfo.coverUrl);
           if (imageData) {
             await this.app.vault.adapter.writeBinary(coverFilePath, imageData);
@@ -12388,10 +12155,7 @@ var MoonSyncPlugin = class extends import_obsidian10.Plugin {
       const noteContent = generateBookNote(bookData, this.settings);
       await this.app.vault.create(filePath, noteContent);
       progressNotice.hide();
-      new import_obsidian10.Notice(`MoonSync: Imported "${exportData.title}" with ${exportData.highlights.length} highlights`);
-      if (this.settings.showIndex) {
-        await refreshIndexNote(this.app, this.settings);
-      }
+      new import_obsidian11.Notice(`MoonSync: Imported "${exportData.title}" with ${exportData.highlights.length} highlights`);
       if (this.settings.generateBaseFile) {
         await refreshBaseFile(this.app, this.settings);
       }
@@ -12402,7 +12166,7 @@ var MoonSyncPlugin = class extends import_obsidian10.Plugin {
     } catch (error) {
       progressNotice.hide();
       console.error("MoonSync: Failed to import note", error);
-      new import_obsidian10.Notice(`MoonSync: Failed to import note - ${error}`);
+      new import_obsidian11.Notice(`MoonSync: Failed to import note - ${error}`);
     }
   }
   /**
@@ -12411,14 +12175,14 @@ var MoonSyncPlugin = class extends import_obsidian10.Plugin {
   async refetchBookCover() {
     const activeFile = this.app.workspace.getActiveFile();
     if (!activeFile) {
-      new import_obsidian10.Notice("MoonSync: No active file");
+      new import_obsidian11.Notice("MoonSync: No active file");
       return;
     }
     try {
       const content = await this.app.vault.read(activeFile);
       const parsed = parseFrontmatter(content);
       if (!parsed.title) {
-        new import_obsidian10.Notice("MoonSync: No title found in frontmatter");
+        new import_obsidian11.Notice("MoonSync: No title found in frontmatter");
         return;
       }
       const title = parsed.title.replace(/\\"/g, '"');
@@ -12435,28 +12199,28 @@ var MoonSyncPlugin = class extends import_obsidian10.Plugin {
       ).open();
     } catch (error) {
       console.error("MoonSync: Failed to re-fetch cover", error);
-      new import_obsidian10.Notice(`MoonSync: Failed to re-fetch cover - ${error}`);
+      new import_obsidian11.Notice(`MoonSync: Failed to re-fetch cover - ${error}`);
     }
   }
   async handleCoverSelected(coverUrl2, title, content, activeFile) {
-    const progressNotice = new import_obsidian10.Notice("MoonSync: Downloading cover...", 0);
+    const progressNotice = new import_obsidian11.Notice("MoonSync: Downloading cover...", 0);
     try {
-      const outputPath = (0, import_obsidian10.normalizePath)(this.settings.outputFolder);
-      const coversFolder = (0, import_obsidian10.normalizePath)(`${outputPath}/moonsync-covers`);
+      const outputPath = (0, import_obsidian11.normalizePath)(this.settings.outputFolder);
+      const coversFolder = (0, import_obsidian11.normalizePath)(`${outputPath}/moonsync-covers`);
       if (!await this.app.vault.adapter.exists(coversFolder)) {
         await this.app.vault.createFolder(coversFolder);
       }
       const filename = generateFilename(title);
       const coverFilename = `${filename}.jpg`;
-      const coverFilePath = (0, import_obsidian10.normalizePath)(`${coversFolder}/${coverFilename}`);
+      const coverFilePath = (0, import_obsidian11.normalizePath)(`${coversFolder}/${coverFilename}`);
       const imageData = await downloadAndResizeCover(coverUrl2);
       if (!imageData) {
         progressNotice.hide();
-        new import_obsidian10.Notice("MoonSync: Failed to download cover image");
+        new import_obsidian11.Notice("MoonSync: Failed to download cover image");
         return;
       }
       const existingFile = this.app.vault.getAbstractFileByPath(coverFilePath);
-      if (existingFile instanceof import_obsidian10.TFile) {
+      if (existingFile instanceof import_obsidian11.TFile) {
         await this.app.vault.delete(existingFile);
       }
       await this.app.vault.createBinary(coverFilePath, imageData);
@@ -12466,13 +12230,12 @@ var MoonSyncPlugin = class extends import_obsidian10.Plugin {
       await this.app.vault.modify(activeFile, contentWithoutEmbed);
       await new Promise((resolve) => setTimeout(resolve, 50));
       await this.app.vault.modify(activeFile, updatedContent);
-      await refreshIndexNote(this.app, this.settings);
       progressNotice.hide();
-      new import_obsidian10.Notice("MoonSync: Cover updated successfully");
+      new import_obsidian11.Notice("MoonSync: Cover updated successfully");
     } catch (error) {
       progressNotice.hide();
       console.error("MoonSync: Failed to download cover", error);
-      new import_obsidian10.Notice(`MoonSync: Failed to download cover - ${error}`);
+      new import_obsidian11.Notice(`MoonSync: Failed to download cover - ${error}`);
     }
   }
   /**
@@ -12531,14 +12294,14 @@ ${coverEmbed}
   async fetchBookMetadata() {
     const activeFile = this.app.workspace.getActiveFile();
     if (!activeFile) {
-      new import_obsidian10.Notice("MoonSync: No active file");
+      new import_obsidian11.Notice("MoonSync: No active file");
       return;
     }
     try {
       const content = await this.app.vault.read(activeFile);
       const parsed = parseFrontmatter(content);
       if (!parsed.title) {
-        new import_obsidian10.Notice("MoonSync: No title found in frontmatter");
+        new import_obsidian11.Notice("MoonSync: No title found in frontmatter");
         return;
       }
       const title = parsed.title.replace(/\\"/g, '"');
@@ -12555,7 +12318,7 @@ ${coverEmbed}
       ).open();
     } catch (error) {
       console.error("MoonSync: Failed to fetch metadata", error);
-      new import_obsidian10.Notice(`MoonSync: Failed to fetch metadata - ${error}`);
+      new import_obsidian11.Notice(`MoonSync: Failed to fetch metadata - ${error}`);
     }
   }
   /**
@@ -12564,13 +12327,13 @@ ${coverEmbed}
   async updateHardcoverLink() {
     const activeFile = this.app.workspace.getActiveFile();
     if (!activeFile) {
-      new import_obsidian10.Notice("MoonSync: No active file");
+      new import_obsidian11.Notice("MoonSync: No active file");
       return;
     }
     const content = await this.app.vault.read(activeFile);
     const parsed = parseFrontmatter(content);
     if (!parsed.title) {
-      new import_obsidian10.Notice("MoonSync: No title found in frontmatter");
+      new import_obsidian11.Notice("MoonSync: No title found in frontmatter");
       return;
     }
     new UpdateHardcoverModal(this.app, (url) => {
@@ -12581,18 +12344,18 @@ ${coverEmbed}
     var _a;
     const slugMatch = url.match(/hardcover\.app\/books\/([^/?#]+)/);
     if (!slugMatch) {
-      new import_obsidian10.Notice("MoonSync: Invalid Hardcover URL. Expected format: https://hardcover.app/books/...");
+      new import_obsidian11.Notice("MoonSync: Invalid Hardcover URL. Expected format: https://hardcover.app/books/...");
       return;
     }
     const slug = slugMatch[1];
     const oldIdMatch = content.match(/^hardcover_id: (\d+)/m);
     const oldBookId = oldIdMatch ? parseInt(oldIdMatch[1], 10) : null;
-    const progressNotice = new import_obsidian10.Notice("MoonSync: Looking up book on Hardcover...", 0);
+    const progressNotice = new import_obsidian11.Notice("MoonSync: Looking up book on Hardcover...", 0);
     try {
       const book = await lookupBookBySlug(slug, this.settings.hardcoverToken);
       if (!book) {
         progressNotice.hide();
-        new import_obsidian10.Notice("MoonSync: Book not found on Hardcover");
+        new import_obsidian11.Notice("MoonSync: Book not found on Hardcover");
         return;
       }
       if (oldBookId && oldBookId !== book.id) {
@@ -12626,33 +12389,33 @@ ${fields}
         );
       }
       progressNotice.hide();
-      new import_obsidian10.Notice(`MoonSync: Linked to "${book.title}" on Hardcover`);
+      new import_obsidian11.Notice(`MoonSync: Linked to "${book.title}" on Hardcover`);
     } catch (error) {
       progressNotice.hide();
       console.error("MoonSync: Failed to update Hardcover link", error);
-      new import_obsidian10.Notice(`MoonSync: Failed to update Hardcover link - ${error}`);
+      new import_obsidian11.Notice(`MoonSync: Failed to update Hardcover link - ${error}`);
     }
   }
   async handleMetadataSelected(bookInfo, title, content, activeFile) {
     var _a;
-    const progressNotice = new import_obsidian10.Notice("MoonSync: Updating metadata...", 0);
+    const progressNotice = new import_obsidian11.Notice("MoonSync: Updating metadata...", 0);
     try {
       const fileDir = ((_a = activeFile.parent) == null ? void 0 : _a.path) || "";
-      const coversFolder = (0, import_obsidian10.normalizePath)(`${fileDir}/moonsync-covers`);
+      const coversFolder = (0, import_obsidian11.normalizePath)(`${fileDir}/moonsync-covers`);
       let coverPath = null;
       const newTitle = bookInfo.title || title;
       const newFilename = generateFilename(newTitle);
-      const newFilePath = (0, import_obsidian10.normalizePath)(`${fileDir}/${newFilename}.md`);
+      const newFilePath = (0, import_obsidian11.normalizePath)(`${fileDir}/${newFilename}.md`);
       if (bookInfo.coverUrl) {
         if (!await this.app.vault.adapter.exists(coversFolder)) {
           await this.app.vault.createFolder(coversFolder);
         }
         const coverFilename = `${newFilename}.jpg`;
-        const coverFilePath = (0, import_obsidian10.normalizePath)(`${coversFolder}/${coverFilename}`);
+        const coverFilePath = (0, import_obsidian11.normalizePath)(`${coversFolder}/${coverFilename}`);
         const imageData = await downloadAndResizeCover(bookInfo.coverUrl);
         if (imageData) {
           const existingCover = this.app.vault.getAbstractFileByPath(coverFilePath);
-          if (existingCover instanceof import_obsidian10.TFile) {
+          if (existingCover instanceof import_obsidian11.TFile) {
             await this.app.vault.delete(existingCover);
           }
           await this.app.vault.createBinary(coverFilePath, imageData);
@@ -12667,13 +12430,12 @@ ${fields}
       if (activeFile.basename !== newFilename) {
         await this.app.fileManager.renameFile(activeFile, newFilePath);
       }
-      await refreshIndexNote(this.app, this.settings);
       progressNotice.hide();
-      new import_obsidian10.Notice("MoonSync: Metadata updated successfully");
+      new import_obsidian11.Notice("MoonSync: Metadata updated successfully");
     } catch (error) {
       progressNotice.hide();
       console.error("MoonSync: Failed to update metadata", error);
-      new import_obsidian10.Notice(`MoonSync: Failed to update metadata - ${error}`);
+      new import_obsidian11.Notice(`MoonSync: Failed to update metadata - ${error}`);
     }
   }
   /**

@@ -26,7 +26,10 @@ export class BookBrowser {
 	private wired = new WeakSet<HTMLElement>();
 	private focused = new WeakSet<object>();
 
-	constructor(private plugin: Plugin, private browserPath: () => string) {}
+	private lastStatusPull = 0;
+
+	/** `onOpen`: run when the browser is opened (at most every 5 minutes), to pull fresh reading statuses. */
+	constructor(private plugin: Plugin, private browserPath: () => string, private onOpen?: () => Promise<unknown>) {}
 
 	get app(): App {
 		return this.plugin.app;
@@ -36,7 +39,10 @@ export class BookBrowser {
 		const refresh = debounce(() => this.refresh(), 50, true);
 		this.plugin.registerEvent(this.app.workspace.on("layout-change", refresh));
 		this.plugin.registerEvent(this.app.workspace.on("active-leaf-change", refresh));
-		this.plugin.registerEvent(this.app.workspace.on("file-open", refresh));
+		this.plugin.registerEvent(this.app.workspace.on("file-open", (file) => {
+			refresh();
+			if (file?.path === normalizePath(this.browserPath())) this.pullOnOpen();
+		}));
 		this.app.workspace.onLayoutReady(() => this.refresh());
 		this.plugin.register(() => this.clear());
 		// An Insights tab for the book browser: stats on the books it shows (Bases view types need Obsidian 1.10+).
@@ -55,6 +61,12 @@ export class BookBrowser {
 			name: "Search books",
 			callback: () => void this.searchBooks(),
 		});
+	}
+
+	private pullOnOpen(): void {
+		if (!this.onOpen || Date.now() - this.lastStatusPull < 5 * 60_000) return;
+		this.lastStatusPull = Date.now();
+		void this.onOpen().catch((e) => console.debug("MoonSync: status refresh on open failed", e));
 	}
 
 	refresh(): void {

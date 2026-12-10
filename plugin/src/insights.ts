@@ -8,7 +8,7 @@ import { App, BasesView, Menu, QueryController, TFile, normalizePath, setIcon } 
 export const INSIGHTS_VIEW = "moonsync-insights";
 
 type Frontmatter = Record<string, unknown>;
-type Status = "Finished" | "Reading" | "Not started";
+type Status = "Reading" | "Finished" | "Paused" | "Abandoned" | "Want to read" | "No status";
 interface Book {
 	file: TFile;
 	fm: Frontmatter;
@@ -50,12 +50,16 @@ const year = (v: unknown): number | null => {
 	return m ? Number(m[1]) : null;
 };
 
-/** Same rule as the base's status formula: finished at 99.5% or when marked, reading once started. */
-function statusOf(fm: Frontmatter, pct: number | null): Status {
-	const marked = text(fm.reading_status).toLowerCase();
-	if (marked === "finished" || (pct !== null && pct >= 99.5)) return "Finished";
-	if (marked === "reading" || (pct !== null && pct > 0)) return "Reading";
-	return "Not started";
+/** Same rule as the base's status formula: the reading status pulled from Hardcover (see status.ts). */
+const STATUS_BY_HARDCOVER: Record<string, Status> = {
+	"reading": "Reading",
+	"read": "Finished",
+	"paused": "Paused",
+	"abandoned": "Abandoned",
+	"want-to-read": "Want to read",
+};
+function statusOf(fm: Frontmatter): Status {
+	return STATUS_BY_HARDCOVER[text(fm.hardcover_status).toLowerCase()] ?? "No status";
 }
 
 /** Books grouped by each value `keys` gives them, biggest group first, with each group's books. */
@@ -89,7 +93,7 @@ export class BookInsightsView extends BasesView {
 				file, fm, pct,
 				title: text(fm.title) || file.basename,
 				author: text(fm.author),
-				status: statusOf(fm, pct),
+				status: statusOf(fm),
 				lastRead: time(fm.last_read),
 				pages: num(fm.page_count),
 				highlights: num(fm.highlights_count) ?? 0,
@@ -105,7 +109,7 @@ export class BookInsightsView extends BasesView {
 				const better = (book.pct ?? -1) > (had.pct ?? -1) || ((book.pct ?? -1) === (had.pct ?? -1) && (book.lastRead ?? 0) > (had.lastRead ?? 0));
 				const keep = better ? book : had;
 				keep.highlights = Math.max(book.highlights, had.highlights);
-				if (book.status === "Finished" || had.status === "Finished") keep.status = "Finished";
+				if (keep.status === "No status") keep.status = (better ? had : book).status;
 				keep.genres = keep.genres.length ? keep.genres : (better ? had : book).genres;
 				keep.pages = keep.pages ?? (better ? had : book).pages;
 				byKey.set(key, keep);
@@ -177,6 +181,8 @@ export class BookInsightsView extends BasesView {
 		overview.tile("Books", String(books.length), `by ${plural(authors.size, "author")}`, () => this.actions.view("All books"));
 		overview.tile("Finished", String(finished.length), `${finishedThisYear.length} in ${thisYear}`, () => this.actions.view("Finished"));
 		overview.tile("Reading", String(reading.length), undefined, () => this.actions.view("Reading"));
+		const abandoned = books.filter((b) => b.status === "Abandoned");
+		if (abandoned.length) overview.tile("Abandoned", String(abandoned.length), undefined, () => this.actions.view("Abandoned"));
 		overview.tile("Highlights", thousands(highlights), `in ${plural(highlighted.length, "book")}`, () => this.actions.view("Most highlighted"));
 		if (pagesRead > 0) overview.tile("Pages read", thousands(pagesRead), "from progress and page counts");
 
@@ -211,11 +217,11 @@ export class BookInsightsView extends BasesView {
 
 		// Reading
 		const readingSec = section("Reading");
-		const status: Row[] = (["Finished", "Reading", "Not started"] as Status[]).map((s) => {
+		const status: Row[] = (["Reading", "Finished", "Paused", "Abandoned", "Want to read", "No status"] as Status[]).map((s) => {
 			const files = books.filter((b) => b.status === s).map((b) => b.file);
 			return { label: s, value: files.length, text: String(files.length), files };
-		});
-		this.bars(readingSec.card("Status"), status);
+		}).filter((r) => r.value > 0);
+		this.bars(readingSec.card("Status", "From Hardcover"), status);
 		const years = ranked(finished.filter((b) => b.lastRead !== null), (b) => [String(new Date(b.lastRead!).getFullYear())], 50)
 			.sort((a, b) => Number(b.label) - Number(a.label));
 		if (years.length) this.bars(readingSec.card("Finished per year", "By last read date"), years);

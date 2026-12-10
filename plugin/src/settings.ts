@@ -40,7 +40,7 @@ export class MoonSyncSettingTab extends PluginSettingTab {
 		const tabs = [
 			{ id: "configuration", name: "Configuration" },
 			{ id: "content", name: "Content" },
-			{ id: "index-base", name: "Index & base" },
+			{ id: "browser", name: "Book browser" },
 			{ id: "integrations", name: "Hardcover" },
 			{ id: "about", name: "About" }
 		];
@@ -59,13 +59,13 @@ export class MoonSyncSettingTab extends PluginSettingTab {
 		// Create tab content containers
 		const configTab = containerEl.createDiv({ cls: this.activeTab === "configuration" ? "moonsync-tab-content moonsync-tab-visible" : "moonsync-tab-content moonsync-tab-hidden" });
 		const contentTab = containerEl.createDiv({ cls: this.activeTab === "content" ? "moonsync-tab-content moonsync-tab-visible" : "moonsync-tab-content moonsync-tab-hidden" });
-		const indexBaseTab = containerEl.createDiv({ cls: this.activeTab === "index-base" ? "moonsync-tab-content moonsync-tab-visible" : "moonsync-tab-content moonsync-tab-hidden" });
+		const browserTab = containerEl.createDiv({ cls: this.activeTab === "browser" ? "moonsync-tab-content moonsync-tab-visible" : "moonsync-tab-content moonsync-tab-hidden" });
 		const integrationsTab = containerEl.createDiv({ cls: this.activeTab === "integrations" ? "moonsync-tab-content moonsync-tab-visible" : "moonsync-tab-content moonsync-tab-hidden" });
 		const aboutTab = containerEl.createDiv({ cls: this.activeTab === "about" ? "moonsync-tab-content moonsync-tab-visible" : "moonsync-tab-content moonsync-tab-hidden" });
 
 		this.displayConfigurationTab(configTab);
 		this.displayContentTab(contentTab);
-		this.displayIndexBaseTab(indexBaseTab);
+		this.displayBrowserTab(browserTab);
 		this.displayIntegrationsTab(integrationsTab);
 		this.displayAboutTab(aboutTab);
 	}
@@ -401,94 +401,12 @@ export class MoonSyncSettingTab extends PluginSettingTab {
 			);
 	}
 
-	private displayIndexBaseTab(container: HTMLElement): void {
-		new Setting(container).setName("Library index").setDesc("Configure the automatically generated index of all your books.").setHeading();
+	private displayBrowserTab(container: HTMLElement): void {
+		new Setting(container).setName("Book browser").setDesc("A base of all your books: cover cards in tabs (All books, Reading, Finished, By author, Most highlighted), a table, and an Insights tab.").setHeading();
 
 		new Setting(container)
-			.setName("Generate library index")
-			.setDesc("Create an index note with summary stats and links to all books. Turning this off will delete the existing index note.")
-			.addToggle((toggle) =>
-				toggle
-					.setValue(this.plugin.settings.showIndex)
-					.onChange(async (value) => {
-						this.plugin.settings.showIndex = value;
-						await this.plugin.saveSettings();
-						if (value) {
-							await this.plugin.refreshIndex();
-						} else {
-							await this.plugin.deleteIndex();
-						}
-					})
-			);
-
-		new Setting(container)
-			.setName("Index note title")
-			.setDesc("Name of the library index note. Changing this will rename the existing file.")
-			.addText((text) =>
-				text
-					.setPlaceholder("1. Library Index")
-					.setValue(this.plugin.settings.indexNoteTitle)
-					.onChange(async (value) => {
-						const oldName = this.plugin.settings.indexNoteTitle;
-						const newName = value || "1. Library Index";
-						if (oldName !== newName) {
-							if (this.plugin.settings.showIndex) {
-								await this.plugin.renameIndex(oldName, newName);
-							}
-							this.plugin.settings.indexNoteTitle = newName;
-							await this.plugin.saveSettings();
-						}
-					})
-			);
-
-		new Setting(container)
-			.setName("Show cover collage")
-			.setDesc("Display book covers at the top of the library index")
-			.addToggle((toggle) =>
-				toggle
-					.setValue(this.plugin.settings.showCoverCollage)
-					.onChange(async (value) => {
-						this.plugin.settings.showCoverCollage = value;
-						await this.plugin.saveSettings();
-						await this.plugin.refreshIndex();
-					})
-			);
-
-		new Setting(container)
-			.setName("Cover collage limit")
-			.setDesc("Maximum number of covers to show (0 = show all)")
-			.addText((text) =>
-				text
-					.setPlaceholder("0")
-					.setValue(String(this.plugin.settings.coverCollageLimit))
-					.onChange(async (value) => {
-						const num = parseInt(value) || 0;
-						this.plugin.settings.coverCollageLimit = Math.max(0, num);
-						await this.plugin.saveSettings();
-						await this.plugin.refreshIndex();
-					})
-			);
-
-		new Setting(container)
-			.setName("Cover collage sort")
-			.setDesc("How to sort covers in the collage")
-			.addDropdown((dropdown) =>
-				dropdown
-					.addOption("alpha", "Alphabetical")
-					.addOption("recent", "Most recent")
-					.setValue(this.plugin.settings.coverCollageSort)
-					.onChange(async (value: "alpha" | "recent") => {
-						this.plugin.settings.coverCollageSort = value;
-						await this.plugin.saveSettings();
-						await this.plugin.refreshIndex();
-					})
-			);
-
-		new Setting(container).setName("Obsidian Bases").setDesc("Automatically generate a database configuration file for the Obsidian Bases plugin.").setHeading();
-
-		new Setting(container)
-			.setName("Generate base file")
-			.setDesc("Automatically create and update the .base file for the Obsidian Bases plugin. Turning this off will delete the existing base file.")
+			.setName("Generate book browser")
+			.setDesc("Create and update the book browser base. Turning this off will delete it.")
 			.addToggle((toggle) =>
 				toggle
 					.setValue(this.plugin.settings.generateBaseFile)
@@ -504,15 +422,15 @@ export class MoonSyncSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(container)
-			.setName("Base file name")
-			.setDesc("Name of the .base file (without extension). Changing this will rename the existing file.")
+			.setName("Book browser name")
+			.setDesc("Name of the base file (without extension). Changing this will rename the existing file.")
 			.addText((text) =>
 				text
-					.setPlaceholder("2. Books Database")
+					.setPlaceholder("Book Browser")
 					.setValue(this.plugin.settings.baseFileName)
 					.onChange(async (value) => {
 						const oldName = this.plugin.settings.baseFileName;
-						const newName = value || "2. Books Database";
+						const newName = value || "Book Browser";
 						if (oldName !== newName) {
 							if (this.plugin.settings.generateBaseFile) {
 								await this.plugin.renameBase(oldName, newName);

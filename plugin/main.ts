@@ -1,7 +1,7 @@
 import { Plugin, Notice, normalizePath, TFile, FileSystemAdapter } from "obsidian";
 import { MoonSyncSettings, DEFAULT_SETTINGS, BookData } from "./src/types";
 import { MoonSyncSettingTab } from "./src/settings";
-import { syncFromMoonReader, showSyncResults, refreshIndexNote, refreshBaseFile, migrateManualBooks } from "./src/sync";
+import { syncFromMoonReader, showSyncResults, refreshBaseFile, migrateManualBooks } from "./src/sync";
 import { CreateBookModal, generateBookTemplate, SelectCoverModal, SelectBookMetadataModal, UpdateHardcoverModal } from "./src/modal";
 import { generateFilename, generateBookNote } from "./src/writer/markdown";
 import { fetchBookInfo, downloadCover, downloadAndResizeCover, BookInfoResult } from "./src/covers";
@@ -9,6 +9,7 @@ import { parseManualExport } from "./src/parser/manual-export";
 import { parseFrontmatter, extractFrontmatter, parseFrontmatterField, escapeYaml } from "./src/utils";
 import { lookupBookBySlug, updateHardcoverBook, removeHardcoverBook } from "./src/hardcover";
 import { BookBrowser } from "./src/browser";
+import { pullHardcoverStatuses } from "./src/status";
 import { join } from "path";
 import { watch, FSWatcher } from "fs";
 
@@ -20,14 +21,13 @@ export default class MoonSyncPlugin extends Plugin {
 	private koreaderFileWatcher: FSWatcher | null = null;
 	private koreaderWatchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 	private isSyncing = false;
-	// Last-known book data per source, reused for the index when a scoped sync (one
-	// source's watcher firing) skips reprocessing the other source entirely.
-	private cachedMoonReaderBooks: BookData[] = [];
-	private cachedKOReaderBooks: BookData[] = [];
+	// Files from before the Book Browser replaced the library index and the old base, removed once the vault is ready.
+	private legacyFiles: string[] = [];
 
 	async onload() {
 		console.log("MoonSync: BUILD 2026-03-03-B loaded");
 		await this.loadSettings();
+		this.app.workspace.onLayoutReady(() => void this.removeLegacyFiles());
 
 		// Add settings tab
 		this.addSettingTab(new MoonSyncSettingTab(this.app, this));
@@ -39,7 +39,26 @@ export default class MoonSyncPlugin extends Plugin {
 		this.updateContentVisibility();
 
 		// The book browser base gets a plain toolbar (styles.css hides the Bases buttons it doesn't need).
-		new BookBrowser(this, () => `${this.settings.outputFolder}/${this.settings.baseFileName}.base`).onload();
+		// Opening it pulls reading statuses from Hardcover (they can change there without a sync).
+		new BookBrowser(this, () => `${this.settings.outputFolder}/${this.settings.baseFileName}.base`,
+			() => this.isSyncing ? Promise.resolve(0) : pullHardcoverStatuses(this.app, this.settings)).onload();
+		this.addCommand({
+			id: "refresh-hardcover-status",
+			name: "Refresh Hardcover status",
+			callback: async () => {
+				if (!this.settings.hardcoverEnabled || !this.settings.hardcoverToken) {
+					new Notice("MoonSync: Connect Hardcover in settings first");
+					return;
+				}
+				try {
+					const n = await pullHardcoverStatuses(this.app, this.settings);
+					new Notice(n ? `MoonSync: Updated the status of ${n} ${n === 1 ? "book" : "books"}` : "MoonSync: Statuses are up to date");
+				} catch (error) {
+					console.error("MoonSync: Hardcover status refresh failed", error);
+					new Notice("MoonSync: Couldn't reach Hardcover");
+				}
+			},
+		});
 
 		// Add sync command
 		this.addCommand({
@@ -156,12 +175,8 @@ export default class MoonSyncPlugin extends Plugin {
 				this.app,
 				this.settings,
 				wasmPath,
-				sourceScope,
-				this.cachedMoonReaderBooks,
-				this.cachedKOReaderBooks
+				sourceScope
 			);
-			if (result.moonReaderBooksForIndex) this.cachedMoonReaderBooks = result.moonReaderBooksForIndex;
-			if (result.koreaderBooksForIndex) this.cachedKOReaderBooks = result.koreaderBooksForIndex;
 			showSyncResults(this.app, result, this.settings);
 		} catch (error) {
 			console.error("MoonSync sync error:", error);
@@ -284,7 +299,32 @@ export default class MoonSyncPlugin extends Plugin {
 			data.syncPath = data.dropboxPath;
 			delete data.dropboxPath;
 		}
+		// The Book Browser base replaced the library index note and the old "2. Books Database" base: drop their
+		// settings, and remember their files so they're moved to the trash once the vault is ready.
+		if (data && ("showIndex" in data || "indexNoteTitle" in data)) {
+			const folder = data.outputFolder || DEFAULT_SETTINGS.outputFolder;
+			this.legacyFiles.push(normalizePath(`${folder}/${data.indexNoteTitle || "1. Library Index"}.md`));
+			for (const key of ["showIndex", "indexNoteTitle", "showCoverCollage", "coverCollageLimit", "coverCollageSort"]) delete data[key];
+		}
+		if (data && (data.baseFileName === undefined || data.baseFileName === "2. Books Database")) {
+			const folder = data.outputFolder || DEFAULT_SETTINGS.outputFolder;
+			this.legacyFiles.push(normalizePath(`${folder}/2. Books Database.base`));
+			data.baseFileName = DEFAULT_SETTINGS.baseFileName;
+		}
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, data);
+	}
+
+	/** Moves the old index note and base to the trash, writes the Book Browser in their place, and saves settings. */
+	private async removeLegacyFiles(): Promise<void> {
+		if (!this.legacyFiles.length) return;
+		for (const path of this.legacyFiles) {
+			const file = this.app.vault.getAbstractFileByPath(path);
+			if (file instanceof TFile) await this.app.fileManager.trashFile(file);
+		}
+		this.legacyFiles = [];
+		await this.saveSettings();
+		const base = normalizePath(`${this.settings.outputFolder}/${this.settings.baseFileName}.base`);
+		if (this.settings.generateBaseFile && !(await this.app.vault.adapter.exists(base))) await this.refreshBase();
 	}
 
 	async saveSettings() {
@@ -369,11 +409,6 @@ export default class MoonSyncPlugin extends Plugin {
 			progressNotice.hide();
 			new Notice(`MoonSync: Created note for "${title}"`);
 
-			// Refresh the index to include the new book
-			if (this.settings.showIndex) {
-				await refreshIndexNote(this.app, this.settings);
-			}
-
 			// Open the newly created file
 			const file = this.app.vault.getAbstractFileByPath(filePath);
 			if (file) {
@@ -396,10 +431,6 @@ export default class MoonSyncPlugin extends Plugin {
 		await this.runSync();
 	}
 
-	async refreshIndex(): Promise<void> {
-		await refreshIndexNote(this.app, this.settings);
-	}
-
 	async refreshBase(): Promise<void> {
 		await refreshBaseFile(this.app, this.settings);
 	}
@@ -414,18 +445,6 @@ export default class MoonSyncPlugin extends Plugin {
 		}
 	}
 
-	async deleteIndex(): Promise<void> {
-		const outputPath = normalizePath(this.settings.outputFolder);
-		const indexPath = normalizePath(`${outputPath}/${this.settings.indexNoteTitle}.md`);
-		if (await this.app.vault.adapter.exists(indexPath)) {
-			const file = this.app.vault.getAbstractFileByPath(indexPath);
-			if (file) {
-				await this.app.vault.delete(file);
-				new Notice("MoonSync: Index note deleted");
-			}
-		}
-	}
-
 	async deleteBase(): Promise<void> {
 		const outputPath = normalizePath(this.settings.outputFolder);
 		const basePath = normalizePath(`${outputPath}/${this.settings.baseFileName}.base`);
@@ -435,17 +454,6 @@ export default class MoonSyncPlugin extends Plugin {
 				await this.app.vault.delete(file);
 				new Notice("MoonSync: Base file deleted");
 			}
-		}
-	}
-
-	async renameIndex(oldName: string, newName: string): Promise<void> {
-		const outputPath = normalizePath(this.settings.outputFolder);
-		const oldPath = normalizePath(`${outputPath}/${oldName}.md`);
-		const newPath = normalizePath(`${outputPath}/${newName}.md`);
-
-		const file = this.app.vault.getAbstractFileByPath(oldPath);
-		if (file) {
-			await this.app.fileManager.renameFile(file, newPath);
 		}
 	}
 
@@ -583,11 +591,6 @@ export default class MoonSyncPlugin extends Plugin {
 			progressNotice.hide();
 			new Notice(`MoonSync: Imported "${exportData.title}" with ${exportData.highlights.length} highlights`);
 
-			// Refresh the index to include the new book
-			if (this.settings.showIndex) {
-				await refreshIndexNote(this.app, this.settings);
-			}
-
 			// Refresh base file
 			if (this.settings.generateBaseFile) {
 				await refreshBaseFile(this.app, this.settings);
@@ -689,9 +692,6 @@ export default class MoonSyncPlugin extends Plugin {
 			// Small delay then re-add the embed
 			await new Promise(resolve => setTimeout(resolve, 50));
 			await this.app.vault.modify(activeFile, updatedContent);
-
-			// Refresh index note to include new cover
-			await refreshIndexNote(this.app, this.settings);
 
 			progressNotice.hide();
 			new Notice("MoonSync: Cover updated successfully");
@@ -939,9 +939,6 @@ export default class MoonSyncPlugin extends Plugin {
 			if (activeFile.basename !== newFilename) {
 				await this.app.fileManager.renameFile(activeFile, newFilePath);
 			}
-
-			// Refresh index note
-			await refreshIndexNote(this.app, this.settings);
 
 			progressNotice.hide();
 			new Notice("MoonSync: Metadata updated successfully");

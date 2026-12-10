@@ -75,13 +75,8 @@ export interface MoonSyncSettings {
 	showReadingProgress: boolean;
 	showHighlightColors: boolean;
 	showCovers: boolean;
-	showIndex: boolean;
-	indexNoteTitle: string;
 	generateBaseFile: boolean;
 	baseFileName: string;
-	showCoverCollage: boolean;
-	coverCollageLimit: number; // 0 = all
-	coverCollageSort: "alpha" | "recent";
 	trackBooksWithoutHighlights: boolean;
 	highlightSort: "position" | "position-reverse" | "date" | "date-reverse";
 	organizeManualBooks: boolean;
@@ -105,13 +100,8 @@ export const DEFAULT_SETTINGS: MoonSyncSettings = {
 	showReadingProgress: true,
 	showHighlightColors: true,
 	showCovers: true,
-	showIndex: true,
-	indexNoteTitle: "1. Library Index",
 	generateBaseFile: true,
-	baseFileName: "2. Books Database",
-	showCoverCollage: true,
-	coverCollageLimit: 0, // 0 = show all
-	coverCollageSort: "alpha",
+	baseFileName: "Book Browser",
 	trackBooksWithoutHighlights: true,
 	highlightSort: "position",
 	organizeManualBooks: false,

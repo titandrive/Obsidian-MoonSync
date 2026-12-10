@@ -227,133 +227,6 @@ export function generateFilename(title: string): string {
 		.substring(0, 100); // Limit length
 }
 
-/**
- * Generate the index note with summary stats and links to all books
- */
-export function generateIndexNote(
-	books: BookData[],
-	settings: MoonSyncSettings,
-	readestBooks?: BookData[]
-): string {
-	const allBooks = readestBooks ? [...books, ...readestBooks] : books;
-	const hasBothSources = !!(readestBooks && readestBooks.length > 0 && books.length > 0);
-
-	// Deduplicated view for stats and collage — one entry per title across both sources
-	const dedupedBooks = allBooks.reduce((acc, b) => {
-		const key = b.book.title.toLowerCase();
-		const existing = acc.get(key);
-		if (!existing) {
-			acc.set(key, b);
-		} else if (!existing.coverPath && b.coverPath) {
-			acc.set(key, b); // prefer entry with a cover
-		}
-		return acc;
-	}, new Map<string, BookData>());
-	const uniqueBooks = [...dedupedBooks.values()];
-	const lines: string[] = [];
-
-	// Header
-	lines.push(`# ${settings.indexNoteTitle}`);
-	lines.push("");
-
-	// Cover collage — deduplicated so books in both sources appear only once
-	if (settings.showCoverCollage) {
-		const booksWithCovers = uniqueBooks.filter((b) => b.coverPath);
-		if (booksWithCovers.length > 0) {
-			let sortedCovers: BookData[];
-			if (settings.coverCollageSort === "recent") {
-				sortedCovers = [...booksWithCovers].sort((a, b) => {
-					const aTime = a.lastReadTimestamp || 0;
-					const bTime = b.lastReadTimestamp || 0;
-					if (bTime !== aTime) return bTime - aTime;
-					return a.book.title.toLowerCase().localeCompare(b.book.title.toLowerCase());
-				});
-			} else {
-				sortedCovers = [...booksWithCovers].sort((a, b) =>
-					a.book.title.toLowerCase().localeCompare(b.book.title.toLowerCase())
-				);
-			}
-
-			const coversToShow = settings.coverCollageLimit > 0
-				? sortedCovers.slice(0, settings.coverCollageLimit)
-				: sortedCovers;
-
-			// coverPath is already resolved relative to the output folder by updateIndexNote
-			const coverImgs = coversToShow.map(book => {
-				const noteFilename = generateFilename(book.book.title);
-				return `<a class="internal-link" href="${noteFilename}"><img src="${book.coverPath}" style="height: 120px; width: auto;"></a>`;
-			}).join(" ");
-			lines.push(coverImgs);
-			lines.push("");
-		}
-	}
-
-	// Stats across deduplicated books (count each title once even if in both sources)
-	const totalBooks = uniqueBooks.length;
-	const totalHighlights = allBooks.reduce((sum, b) => sum + b.highlights.length, 0);
-	const totalNotes = allBooks.reduce(
-		(sum, b) => sum + b.highlights.filter((h) => h.note && h.note.trim()).length,
-		0
-	);
-	const booksWithProgress = allBooks.filter((b) => b.progress !== null);
-	const avgProgress =
-		booksWithProgress.length > 0
-			? booksWithProgress.reduce((sum, b) => sum + (b.progress || 0), 0) / booksWithProgress.length
-			: 0;
-
-	lines.push("## Summary");
-	lines.push(`- **Books:** ${totalBooks}`);
-	if (hasBothSources) {
-		lines.push(`  - Moon Reader: ${books.length}`);
-		lines.push(`  - KOReader: ${readestBooks!.length}`);
-	}
-	lines.push(`- **Highlights:** ${totalHighlights}`);
-	lines.push(`- **Notes:** ${totalNotes}`);
-	if (booksWithProgress.length > 0) {
-		lines.push(`- **Average progress:** ${avgProgress.toFixed(1)}%`);
-	}
-	lines.push("");
-
-	if (hasBothSources) {
-		appendBookSection(lines, "## Moon Reader", books);
-		lines.push("");
-		appendBookSection(lines, "## KOReader", readestBooks!);
-	} else {
-		appendBookSection(lines, "## Books", allBooks);
-	}
-
-	lines.push("");
-	return lines.join("\n");
-}
-
-function appendBookSection(lines: string[], heading: string, books: BookData[]): void {
-	lines.push(heading);
-
-	const sorted = [...books].sort((a, b) =>
-		a.book.title.toLowerCase().localeCompare(b.book.title.toLowerCase())
-	);
-
-	for (const bookData of sorted) {
-		const rawFilename = bookData.book.filename;
-		// Source books (MR/KOReader) always use generateFilename so the link matches the note filename.
-		// User-created/scanned books use the actual filename on disk (rawFilename) since their
-		// note name may differ from the title.
-		const filename = bookData.source
-			? generateFilename(bookData.book.title)
-			: (rawFilename && !rawFilename.includes("/") ? rawFilename : generateFilename(bookData.book.title));
-		const author = bookData.book.author ? ` by ${bookData.book.author}` : "";
-		const progress = bookData.progress !== null ? ` (${bookData.progress.toFixed(0)}%)` : "";
-		const highlightCount = bookData.highlights.length;
-		const noteCount = bookData.highlights.filter((h) => h.note && h.note.trim()).length;
-
-		const statsText = noteCount > 0
-			? `${highlightCount} highlights, ${noteCount} ${noteCount === 1 ? "note" : "notes"}`
-			: `${highlightCount} highlights`;
-
-		lines.push(`- [[${filename}|${bookData.book.title}]]${author}${progress} — ${statsText}`);
-	}
-}
-
 export function generateBaseFile(settings: MoonSyncSettings): string {
 	// The book browser: cover cards with tab views, and a table. Each view keeps its own icon.
 	// inFolder also matches the MoonReader/, KOReader/ and Manual Notes/ subfolders.
@@ -362,14 +235,13 @@ export function generateBaseFile(settings: MoonSyncSettings): string {
 		"  and:",
 		`    - file.inFolder(${JSON.stringify(settings.outputFolder)})`,
 		'    - file.ext == "md"',
-		`    - file.name != ${JSON.stringify(settings.indexNoteTitle)}`,
 	].join("\n");
 	return `${filters}\n${BROWSER_BASE}`;
 }
 
 const BROWSER_BASE = `formulas:
   pct: if(progress, number(progress.toString().replace("%", "")), null)
-  status: if(reading_status == "finished" || formula.pct >= 99.5, "Finished", if(reading_status == "reading" || formula.pct > 0, "Reading", "Not started"))
+  status: if(hardcover_status == "reading", "Reading", if(hardcover_status == "read", "Finished", if(hardcover_status == "abandoned", "Abandoned", if(hardcover_status == "paused", "Paused", if(hardcover_status == "want-to-read", "Want to read", "No status")))))
   details: if(author, author, "") + if(author && formula.pct != null, " · ", "") + if(formula.pct != null, formula.pct.round() + "%", "")
   year_read: if(last_read && formula.status == "Finished", date(last_read).year, null)
   source: if(manual_note == true, "Manual", if(book_source == "koreader", "KOReader", "Moon Reader"))
@@ -451,6 +323,22 @@ views:
       - property: last_read
         direction: DESC
     icon: book-check
+    image: note.cover
+    imageFit: cover
+    imageAspectRatio: 1.5
+    cardSize: 160
+  - type: cards
+    name: Abandoned
+    filters:
+      and:
+        - formula.status == "Abandoned"
+    order:
+      - file.name
+      - formula.details
+    sort:
+      - property: last_read
+        direction: DESC
+    icon: book-x
     image: note.cover
     imageFit: cover
     imageAspectRatio: 1.5

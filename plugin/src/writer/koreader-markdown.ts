@@ -257,6 +257,9 @@ export function mergeKOReaderNote(
 	if (hcProgress) hardcoverFields.push(hcProgress[0]);
 	const hcHighlightsSyncedAt = existingContent.match(/^hardcover_highlights_synced_at: .+$/m);
 	if (hcHighlightsSyncedAt) hardcoverFields.push(hcHighlightsSyncedAt[0]);
+	// The reading status pulled from Hardcover (see status.ts): the generator never writes it.
+	const hcStatus = existingContent.match(/^hardcover_status: .+$/m);
+	if (hcStatus) hardcoverFields.push(hcStatus[0]);
 
 	let fresh = generateKOReaderBookNote(bookData, settings, cachedInfo, coverPath, readingTime);
 

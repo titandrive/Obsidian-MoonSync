@@ -13,7 +13,7 @@ Sync your reading highlights, notes, and progress from **Moon+ Reader** and **KO
 - **Obsidian Sync** — Automatically create and update book notes with highlights, reading progress, covers, and metadata
 - **Hardcover Sync** — Push reading status and progress to [Hardcover.app](https://hardcover.app) so your library stays up to date across platforms, including exact ISBN-based book matching for KOReader books
 - **Rich Metadata** — Book covers, descriptions, genres, series info, reading time, and ratings — sourced from [Hardcover](https://hardcover.app) (recommended), your reader's sync data, or Google Books and Open Library as a fallback
-- **Library Index** — Auto-generated index with cover collage, stats, and an Obsidian Bases database view
+- **Book Browser** — An Obsidian base of your whole library: cover cards in tabs, a table, a search box in the toolbar, and an Insights tab with reading stats
 - **Highlight Colors** — Preserve highlight colors as styled callouts
 - **File Watcher** — Automatically sync when reader cache files change (ideal for always-on servers)
 - **Smart Updates** — Only syncs when highlights or progress actually change
@@ -196,10 +196,10 @@ Once you have exported your notes, you can import it using the command palette:
 1. Open the note that you just created.
 2. While viewing the note, open the Command Palette (`Cmd/Ctrl + P`)
 3. Choose `MoonSync: Import Note`
-4. MoonSync will automatically create a new book note, find matching metadata, and update the index & base files.
+4. MoonSync will automatically create a new book note, find matching metadata, and update the Book Browser.
 
 ## Custom & Manual Books
-Sometimes you may have books you wish to keep track of that you read outside of Moon+ Reader or KOReader. MoonSync supports creating custom book notes and tracking manually created notes in your library index.
+Sometimes you may have books you wish to keep track of that you read outside of Moon+ Reader or KOReader. MoonSync supports creating custom book notes and tracking manually created notes in your Book Browser.
 
 ### Creating a Book Note
 1. Open the Command Palette and select `MoonSync: Create Book Note`
@@ -212,7 +212,7 @@ MoonSync will import all available metadata and create a new book note in `/Book
 
 If you have existing notes with `manual_note: true` in their frontmatter, MoonSync can automatically organize them into a `Books/Manual Notes/` subfolder. Enable **Organize Manual Books** in settings — the migration runs immediately when the toggle is turned on, no sync required.
 
-Manual notes are still included in the Library Index and Base regardless of whether they're organized into a subfolder.
+Manual notes are still included in the Book Browser regardless of whether they're organized into a subfolder.
 
 ## Command Palette
 
@@ -274,20 +274,9 @@ Note: Enabling/disabling these options will show/hide the feature in real time.
 - **Sort Order** - Control how highlights are ordered in your book notes: by position in book (first to last or last to first) or by date added (oldest first or newest first). Default: Position in book (first to last).
 - **Regenerate All Notes** - Force all book notes to be rewritten with the current settings. Useful after changing the sort order.
 
-### Index & Base Tab
-MoonSync automatically generates an index and base note to give you different ways to visualize your data. These settings allow you to customize your index and base.
-
-#### Library Index
-
-- **Generate Library Index** - Control whether MoonSync will generate an index. MoonSync, by default, will generate an index upon first sync. Disabling this will delete the index file.
-- **Index Note Title** - By default, the index note is titled `1. Index Note` so that it stays at the top of the list. You can change the name here.
-- **Show Cover Collage** - Show or hide the cover collage
-- **Cover Collage Limit** - Control how many covers show in the collage. Setting it to `0` will show covers for all books in the index.
-- **Cover Collage Sort** - Controls whether the cover collage is sorted alphabetically or chronologically.
-
-#### Obsidian Bases
-- **Generate Base File** - Control whether MoonSync will generate a Base file. MoonSync, by default, will generate a base upon first sync. Disabling this will delete the base file.
-- **Base File Name** - By default, the base note is titled `2. Base` so that it stays at the top of the list. You can change the name here.
+### Book Browser Tab
+- **Generate Book Browser** - Control whether MoonSync generates the Book Browser base. MoonSync, by default, creates it on first sync. Disabling this will delete the base file.
+- **Book Browser Name** - By default, the base is named `Book Browser`. You can change the name here.
 
 ### Hardcover Tab
 - **Enable Hardcover** - Use Hardcover as a metadata source and optionally sync reading progress. Recommended for all users — provides better titles, descriptions, genres, and covers than Google Books or Open Library
@@ -296,45 +285,24 @@ MoonSync automatically generates an index and base note to give you different wa
 - **Sync Reading Progress** - When enabled, MoonSync pushes your reading status and progress to your Hardcover library after each sync. Turn this off if you only want Hardcover for metadata
 - **Sync Highlights** - When enabled, MoonSync pushes your highlights and notes to Hardcover's reading journal. For KOReader, deleting a highlight also removes it from Hardcover on your next sync.
 
-### About the Index and Base Notes
+### About the Book Browser
 
-#### Library Index
+MoonSync generates a base, `Book Browser.base`, in your books folder. It updates after each sync. Its tabs:
 
-When enabled, MoonSync generates an index file titled `1. Library Index.md` that shows the following:
+- **All books** - Cover cards for every book, A to Z, with the author and progress under each title
+- **Reading** - Books marked Currently reading on Hardcover, most recently read first
+- **Finished** - Books marked Read on Hardcover, grouped by the year you finished them
+- **Abandoned** - Books marked Did not finish on Hardcover
+- **By author** - Books grouped by author
+- **Most highlighted** - Books with highlights, most first
+- **Table** - Title, author, status, progress, highlights, last read, series, genres, pages, published date and source
+- **Insights** - Totals (books, finished, reading, highlights, pages read), what you're reading now, books finished per year, top authors, genres and series, publication decades, longest books, and highlights per book and author. Click a tile to switch tabs, a bar to pick one of its books, or a title to open it
 
-- Visual grid of book covers. Clicking on a cover will take you to the associated note.
-- Summary statistics: total books, highlights, notes, average progress
-- List of all books with author, progress, and highlight counts
+Reading status comes from Hardcover, not from progress: mark a book read, paused or did-not-finish there and MoonSync copies it into the note as `hardcover_status`. Hardcover can't notify MoonSync, so the status is pulled on every sync, when you open the Book Browser (at most every 5 minutes), and with the **Refresh Hardcover status** command. Books not linked to Hardcover show "No status".
 
-The index updates automatically after each sync.
+The search box sits in the toolbar, always open: Ctrl+F (Cmd+F on Mac) puts the cursor there, and the **Search books** command opens the Book Browser and its search from anywhere. The toolbar keeps only the view tabs, the search box and Sort.
 
-<img src="assets/IndexScreenshot.png" alt="Library index example" width="420">
-
-#### Base Note
-The base note provides a database-like view of your book data.
-
-The base note provides a Gallery view that shows each cover in your library. Clicking on a cover will take you to the associated link.
-
-It also provides a library view that shows a breakdown of the following statistics per book:
-- Title (file name)
-- Author
-- Highlights count
-- Progress percentage
-- Notes count
-- Manual note indicator
-- Last read date
-- Last synced date
-- Genres
-- Series
-- Reading time
-- Page count
-- Publisher
-- Published date
-- Language
-
-<img src="assets/BaseScreenshot2.png" alt="Base Library View" width="420">
-
-<img src="assets/BaseScreenshot.png" alt="Base Gallery View" width="420">
+Earlier versions made a `1. Library Index` note and a `2. Books Database` base. The Book Browser replaces both: when you update, MoonSync moves them to the trash and creates the Book Browser.
 
 ## FAQ
 

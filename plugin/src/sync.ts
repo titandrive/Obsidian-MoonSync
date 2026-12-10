@@ -4,7 +4,8 @@ import { parseAnnotationFiles } from "./parser/annotations";
 import { readFile } from "fs/promises";
 import { fetchAllBooks as fetchKOReaderBooks, KOReaderBookData } from "./parser/koreader";
 import { generateKOReaderBookNote, mergeKOReaderNote, computeKOReaderHash } from "./writer/koreader-markdown";
-import { generateBookNote, generateFilename, generateIndexNote, generateBaseFile, formatHighlight } from "./writer/markdown";
+import { generateBookNote, generateFilename, generateBaseFile, formatHighlight } from "./writer/markdown";
+import { pullHardcoverStatuses } from "./status";
 import { fetchBookInfo, downloadCover, batchFetchBookInfo, BookInfoResult } from "./covers";
 import { MoonSyncSettings, BookData } from "./types";
 import { loadCache, saveCache, getCachedInfo, setCachedInfo, BookInfoCache } from "./cache";
@@ -140,7 +141,6 @@ async function scanCustomBooks(
 	baseOutputPath: string,
 	mrOutputPath: string,
 	koreaderOutputPath: string,
-	indexFilename: string,
 	manualOutputPath?: string
 ): Promise<ReturnType<typeof scanAllBookNotes> extends Promise<infer T> ? T : never> {
 	const paths = Array.from(new Set([baseOutputPath, mrOutputPath, koreaderOutputPath, ...(manualOutputPath ? [manualOutputPath] : [])]));
@@ -150,7 +150,6 @@ async function scanCustomBooks(
 		const books = await scanAllBookNotes(app, p);
 		for (const b of books) {
 			if (b.isMoonReader || b.isReadest || b.isKOReader) continue;
-			if (b.filePath.endsWith(indexFilename)) continue;
 			if (seen.has(b.filePath)) continue;
 			seen.add(b.filePath);
 			all.push(b);
@@ -300,11 +299,6 @@ export interface SyncResult {
 	errors: string[];
 	failedBooks: { title: string; error: string }[];
 	hardcoverUpdated?: number;
-	// The book data actually used for this sync's index (freshly parsed, or reused from
-	// a prior sync when this source was scoped out) — callers can cache these to pass
-	// back in as cachedMoonReaderBooks/cachedKOReaderBooks on the next scoped sync.
-	moonReaderBooksForIndex?: BookData[];
-	koreaderBooksForIndex?: BookData[];
 }
 
 /**
@@ -314,12 +308,8 @@ export async function syncFromMoonReader(
 	app: App,
 	settings: MoonSyncSettings,
 	wasmPath: string,
-	// When a source-specific file watcher fires, only that source needs reprocessing —
-	// the other source's data for the index is reused from the caller's last sync
-	// instead of being expensively re-parsed for no reason.
-	sourceScope?: "moonreader" | "koreader",
-	cachedMoonReaderBooks?: BookData[],
-	cachedKOReaderBooks?: BookData[]
+	// When a source-specific file watcher fires, only that source needs reprocessing.
+	sourceScope?: "moonreader" | "koreader"
 ): Promise<SyncResult> {
 	const result: SyncResult = {
 		success: false,
@@ -584,7 +574,6 @@ export async function syncFromMoonReader(
 		const scannedBooks = await scanAllBookNotes(app, outputPath);
 		const customBooks = await scanCustomBooks(
 			app, baseOutputPath, outputPath, koreaderOutputPath,
-			`${settings.indexNoteTitle}.md`,
 			settings.organizeManualBooks ? getManualOutputPath(settings) : undefined
 		);
 
@@ -623,7 +612,7 @@ export async function syncFromMoonReader(
 		}
 
 		// --- KOReader source ---
-		const koreaderBooksForIndex: BookData[] = [];
+		const koreaderBookData: BookData[] = [];
 		if (settings.koreaderEnabled && settings.koreaderSyncPath && sourceScope !== "moonreader") {
 			progressNotice.setMessage("MoonSync: Parsing KOReader books...");
 
@@ -863,8 +852,8 @@ export async function syncFromMoonReader(
 
 						result.booksProcessed++;
 
-						// Build BookData adapter for index + Hardcover
-						koreaderBooksForIndex.push(koReaderToBookData(book, coverVaultPath, effectiveCachedInfo?.title));
+						// Build BookData adapter for Hardcover
+						koreaderBookData.push(koReaderToBookData(book, coverVaultPath, effectiveCachedInfo?.title));
 					} catch (error) {
 						const errorMsg = error instanceof Error ? error.message : String(error);
 						result.failedBooks.push({ title: book.title, error: errorMsg });
@@ -945,8 +934,8 @@ export async function syncFromMoonReader(
 				const mrEntries = settings.moonReaderEnabled
 					? await buildEntries(booksWithHighlights, outputPath, cache)
 					: [];
-				const koreaderEntries = koreaderBooksForIndex.length > 0 && koreaderCache
-					? await buildEntries(koreaderBooksForIndex, koreaderOutputPath, koreaderCache)
+				const koreaderEntries = koreaderBookData.length > 0 && koreaderCache
+					? await buildEntries(koreaderBookData, koreaderOutputPath, koreaderCache)
 					: [];
 
 				// Deduplicate: key by hardcoverId if known, else normalized title+author
@@ -1077,7 +1066,7 @@ export async function syncFromMoonReader(
 				// Build list of all books with their output paths
 				const allBooksWithPaths: Array<{ bookData: BookData; srcPath: string }> = [
 					...booksWithHighlights.map(b => ({ bookData: b, srcPath: outputPath })),
-					...koreaderBooksForIndex.map(b => ({ bookData: b, srcPath: koreaderOutputPath })),
+					...koreaderBookData.map(b => ({ bookData: b, srcPath: koreaderOutputPath })),
 				];
 
 				let highlightsSynced = 0;
@@ -1208,55 +1197,15 @@ export async function syncFromMoonReader(
 			}
 		}
 
-		// A scoped sync (triggered by one source's watcher) skips reprocessing the other
-		// source entirely — reuse its last-known data for the index instead of showing it
-		// as empty. It'll refresh next time that source is actually synced. Computed
-		// unconditionally (not just when the index is shown) so the caller always gets
-		// back the right data to cache for next time.
-		const indexMoonReaderBooks = sourceScope === "koreader" && booksWithHighlights.length === 0
-			? (cachedMoonReaderBooks ?? booksWithHighlights)
-			: booksWithHighlights;
-		const indexKOReaderBooks = sourceScope === "moonreader" && koreaderBooksForIndex.length === 0
-			? (cachedKOReaderBooks ?? koreaderBooksForIndex)
-			: koreaderBooksForIndex;
-		result.moonReaderBooksForIndex = indexMoonReaderBooks;
-		result.koreaderBooksForIndex = indexKOReaderBooks;
+		if (customBooks.length > 0) {
+			result.manualBooksAdded = customBooks.length;
+		}
 
-		// Update index note if enabled (written to base output folder)
-		if (settings.showIndex) {
-			const indexPath = normalizePath(`${baseOutputPath}/${settings.indexNoteTitle}.md`);
-			const indexExists = await app.vault.adapter.exists(indexPath);
-
-			const indexFilename = `${settings.indexNoteTitle}.md`;
-			const hasManualBooks = customBooks.length > 0;
-			if (hasManualBooks) {
-				result.manualBooksAdded = customBooks.length;
-			}
-
-			if (result.booksCreated > 0 || result.booksUpdated > 0 || result.booksDeleted > 0 || !indexExists || hasManualBooks || koreaderBooksForIndex.length > 0) {
-				// Populate MR cover paths
-				const mrCoversFolder = normalizePath(`${outputPath}/moonsync-covers`);
-				let mrExistingCovers = new Set<string>();
-				try {
-					if (await app.vault.adapter.exists(mrCoversFolder)) {
-						const listing = await app.vault.adapter.list(mrCoversFolder);
-						mrExistingCovers = new Set(listing.files.map(f => f.split("/").pop() || ""));
-					}
-				} catch { /* ignore */ }
-
-				for (const bookData of booksWithHighlights) {
-					if (!bookData.coverPath) {
-						const coverFilename = `${generateFilename(bookData.book.title)}.jpg`;
-						if (mrExistingCovers.has(coverFilename)) {
-							bookData.coverPath = `moonsync-covers/${coverFilename}`;
-						}
-					}
-				}
-
-				await updateIndexNote(app, baseOutputPath, indexMoonReaderBooks, settings,
-					indexKOReaderBooks.length > 0 ? indexKOReaderBooks : undefined,
-					customBooks);
-			}
+		// Reading status from Hardcover, for every linked note (not just this sync's source).
+		try {
+			await pullHardcoverStatuses(app, settings);
+		} catch (error) {
+			console.debug("MoonSync: Hardcover status pull failed", error);
 		}
 
 		// Update base file if enabled
@@ -1494,6 +1443,8 @@ function mergeExistingNoteWithHighlights(
 	if (hcUrlMatch) hardcoverFields.push(hcUrlMatch[0]);
 	const hcProgressMatch = existingContent.match(/^hardcover_progress: .+$/m);
 	if (hcProgressMatch) hardcoverFields.push(hcProgressMatch[0]);
+	const hcStatusMatch = existingContent.match(/^hardcover_status: .+$/m);
+	if (hcStatusMatch) hardcoverFields.push(hcStatusMatch[0]);
 
 	// Generate fresh note with all Moon Reader data
 	let freshNote = generateBookNote(bookData, settings);
@@ -2259,118 +2210,6 @@ function updateCustomBookFrontmatter(
 	return lines.join("\n") + contentAfterFrontmatter;
 }
 
-
-/**
- * Rewrite each book's note-relative coverPath ("moonsync-covers/x.jpg") to a path
- * relative to the output folder, based on where the cover file actually exists.
- * Notes stay in MoonReader/, KOReader/ or Manual Notes/ even after the settings
- * that put them there change, so the current settings can't be trusted for this.
- */
-async function resolveIndexCovers(
-	app: App,
-	books: BookData[],
-	settings: MoonSyncSettings
-): Promise<BookData[]> {
-	const base = normalizePath(settings.outputFolder);
-	const subfolders = ["", "MoonReader", "KOReader", "Manual Notes"];
-
-	return Promise.all(books.map(async (book) => {
-		if (!book.coverPath) return book;
-		const preferred = book.source === "koreader" ? "KOReader" : "MoonReader";
-		for (const sub of [preferred, ...subfolders.filter(s => s !== preferred)]) {
-			const rel = sub ? `${sub}/${book.coverPath}` : book.coverPath;
-			if (await app.vault.adapter.exists(normalizePath(`${base}/${rel}`))) {
-				return { ...book, coverPath: rel };
-			}
-		}
-		return { ...book, coverPath: null };
-	}));
-}
-
-/**
- * Update the index note with summary and links to all books
- * Merges Moon+ Reader books with any manually-created book notes in the folder
- */
-async function updateIndexNote(
-	app: App,
-	outputPath: string,
-	moonReaderBooks: BookData[],
-	settings: MoonSyncSettings,
-	koreaderBooks?: BookData[],
-	customBooks?: Awaited<ReturnType<typeof scanCustomBooks>>
-): Promise<void> {
-	const indexPath = normalizePath(`${outputPath}/${settings.indexNoteTitle}.md`);
-
-	// Merge MR books with any custom (user-created) books passed in
-	const allMrBooks = customBooks && customBooks.length > 0
-		? mergeBookLists(moonReaderBooks, customBooks)
-		: moonReaderBooks;
-
-	const markdown = generateIndexNote(
-		await resolveIndexCovers(app, allMrBooks, settings),
-		settings,
-		koreaderBooks && await resolveIndexCovers(app, koreaderBooks, settings)
-	);
-
-	if (await app.vault.adapter.exists(indexPath)) {
-		await app.vault.adapter.write(indexPath, markdown);
-	} else {
-		await app.vault.create(indexPath, markdown);
-	}
-}
-
-/**
- * Refresh just the index note without full sync (for settings changes or after adding manual books)
- * This scans all book notes in the output folder, including manually-created ones
- */
-export async function refreshIndexNote(app: App, settings: MoonSyncSettings): Promise<void> {
-	if (!settings.showIndex) {
-		new Notice("MoonSync: Index generation is disabled in settings");
-		return;
-	}
-
-	const baseOutputPath = normalizePath(settings.outputFolder);
-
-	if (!(await app.vault.adapter.exists(baseOutputPath))) {
-		new Notice("MoonSync: Output folder does not exist");
-		return;
-	}
-
-	try {
-		const mrOutputPath = getMoonReaderOutputPath(settings);
-		let moonReaderBooks: BookData[] = [];
-		if (settings.moonReaderEnabled && settings.syncPath) {
-			try {
-				moonReaderBooks = await parseAnnotationFiles(settings.syncPath, settings.trackBooksWithoutHighlights);
-			} catch { /* sync path not accessible */ }
-		}
-
-		const mrCoversFolder = normalizePath(`${mrOutputPath}/moonsync-covers`);
-		for (const bookData of moonReaderBooks) {
-			if (!bookData.coverPath) {
-				const coverFilename = `${generateFilename(bookData.book.title)}.jpg`;
-				const coverPath = normalizePath(`${mrCoversFolder}/${coverFilename}`);
-				if (await app.vault.adapter.exists(coverPath)) {
-					bookData.coverPath = `moonsync-covers/${coverFilename}`;
-				}
-			}
-		}
-
-		let koreaderBooks: BookData[] | undefined;
-		if (settings.koreaderEnabled && settings.koreaderSyncPath) {
-			try {
-				const koBooks = await fetchKOReaderBooks(settings.koreaderSyncPath);
-				koreaderBooks = koBooks.map(b => koReaderToBookData(b, null));
-			} catch { /* sync path not accessible */ }
-		}
-
-		await updateIndexNote(app, baseOutputPath, moonReaderBooks, settings, koreaderBooks);
-		new Notice("MoonSync: Index refreshed");
-	} catch (error) {
-		console.error("MoonSync: Failed to refresh index", error);
-		new Notice("MoonSync: Failed to refresh index");
-	}
-}
 
 async function updateBaseFile(app: App, outputPath: string, settings: MoonSyncSettings): Promise<void> {
 	const baseFilePath = normalizePath(`${outputPath}/${settings.baseFileName}.base`);

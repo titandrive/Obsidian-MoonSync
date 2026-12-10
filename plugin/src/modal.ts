@@ -1,4 +1,4 @@
-import { App, Modal, Setting, normalizePath } from "obsidian";
+import { App, Modal, Setting, TFile, normalizePath } from "obsidian";
 import { SyncResult } from "./sync";
 import { MoonSyncSettings } from "./types";
 import { fetchMultipleBookCovers, BookInfoResult } from "./covers";
@@ -62,14 +62,14 @@ export class SyncSummaryModal extends Modal {
 		// Button container with two buttons
 		const buttonContainer = contentEl.createDiv({ cls: "moonsync-button-container" });
 
-		// Open Index button
-		const openIndexButton = buttonContainer.createEl("button", { text: "Open library" });
-		openIndexButton.addEventListener("click", async () => {
+		// Open the book browser
+		const openBrowserButton = buttonContainer.createEl("button", { text: "Open book browser" });
+		openBrowserButton.addEventListener("click", async () => {
 			this.close();
-			const indexPath = normalizePath(`${this.settings.outputFolder}/${this.settings.indexNoteTitle}.md`);
-			const file = this.app.vault.getAbstractFileByPath(indexPath);
-			if (file) {
-				await this.app.workspace.openLinkText(indexPath, "", false);
+			const basePath = normalizePath(`${this.settings.outputFolder}/${this.settings.baseFileName}.base`);
+			const file = this.app.vault.getAbstractFileByPath(basePath);
+			if (file instanceof TFile) {
+				await this.app.workspace.getLeaf(false).openFile(file);
 			}
 		});
 
