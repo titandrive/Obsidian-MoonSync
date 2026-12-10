@@ -517,3 +517,45 @@ body:not(.is-mobile) .moonsync-book-browser .bases-search-row {
 	.moonsync-insights-covers { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 40%; overflow-x: auto; scroll-snap-type: x mandatory; }
 	.moonsync-insights-cover-item { scroll-snap-align: start; }
 }
+
+/* Book Browser cards: Hardcover status at the bottom of the cover, highlight count top right. */
+.moonsync-book-browser .bases-cards-cover {
+	position: relative;
+}
+
+.moonsync-card-badge {
+	position: absolute;
+	display: flex;
+	align-items: center;
+	gap: 0.3em;
+	padding: 0.15em 0.55em;
+	border-radius: var(--radius-l);
+	background-color: rgba(0, 0, 0, 0.6);
+	color: #fff;
+	font-size: var(--font-ui-smaller);
+	line-height: 1.4;
+	white-space: nowrap;
+	pointer-events: none;
+	z-index: 1;
+}
+
+.moonsync-card-status {
+	bottom: 8px;
+	left: 50%;
+	transform: translateX(-50%);
+	max-width: calc(100% - 16px);
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.moonsync-card-highlights {
+	top: 8px;
+	right: 8px;
+}
+
+.moonsync-card-badge-icon {
+	display: inline-flex;
+	flex: none;
+	--icon-size: 12px;
+	--icon-stroke: 2.25px;
+}

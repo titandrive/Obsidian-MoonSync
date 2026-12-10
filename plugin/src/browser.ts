@@ -3,11 +3,22 @@
 // always open, so Ctrl+F (Bases' own Find) and a click both land in it.
 
 import { BookInsightsView, INSIGHTS_VIEW } from "./insights";
-import { App, Platform, Plugin, TFile, View, WorkspaceLeaf, debounce, normalizePath } from "obsidian";
+import { App, Platform, Plugin, TFile, View, WorkspaceLeaf, debounce, normalizePath, setIcon } from "obsidian";
 
 const BROWSER_CLASS = "moonsync-book-browser";
 const SEARCH_ITEM = "moonsync-search-item";
 const PLACEHOLDER = "Search books";
+const STATUS_BADGE = "moonsync-card-status";
+const HIGHLIGHT_BADGE = "moonsync-card-highlights";
+
+// Hardcover status (hardcover_status in the note) shown at the bottom of a book's cover, with its icon.
+const STATUS_BADGES: Record<string, [string, string]> = {
+	reading: ["Reading", "book-open"],
+	read: ["Finished", "check"],
+	paused: ["Paused", "pause"],
+	abandoned: ["Abandoned", "x"],
+	"want-to-read": ["Want to read", "bookmark"],
+};
 
 interface BasesLeafView extends View {
 	file?: TFile | null;
@@ -18,7 +29,12 @@ interface BasesController {
 	updateSearchQuery?: (query: string) => void;
 	getQueryViewNames?: () => string[];
 	selectView?: (name: string) => void;
-	view?: { type?: string };
+	view?: { type?: string; items?: BasesCardItem[] };
+}
+
+interface BasesCardItem {
+	coverEl?: HTMLElement;
+	entry?: { file?: TFile };
 }
 
 export class BookBrowser {
@@ -100,6 +116,7 @@ export class BookBrowser {
 		const on = this.isBrowser(view);
 		el.toggleClass(BROWSER_CLASS, on);
 		this.placeSearchBox(el, on);
+		this.renderBadges(view, on);
 		const search = el.querySelector<HTMLInputElement>(`.${SEARCH_ITEM} input, .bases-search-row input`);
 		if (!search) return;
 		if (!on) {
@@ -148,6 +165,42 @@ export class BookBrowser {
 			this.focused.add(view);
 			window.setTimeout(() => search.focus(), 0);
 		}
+	}
+
+	/**
+	 * Small badges on each card's cover: the book's Hardcover status at the bottom and its highlight count top right.
+	 * They're redrawn only when what they say changes, since Bases rebuilds cards as you scroll and search.
+	 */
+	private renderBadges(view: BasesLeafView, on: boolean): void {
+		if (!on) {
+			view.containerEl.querySelectorAll(`.${STATUS_BADGE}, .${HIGHLIGHT_BADGE}`).forEach((n) => n.remove());
+			return;
+		}
+		for (const item of view.controller?.view?.items ?? []) {
+			const cover = item?.coverEl;
+			const file = item?.entry?.file;
+			if (!(cover instanceof HTMLElement) || !(file instanceof TFile)) continue;
+			const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
+			const status = STATUS_BADGES[String(fm?.hardcover_status ?? "")];
+			const count = Number(fm?.highlights_count) || 0;
+			this.badge(cover, STATUS_BADGE, status ? status[0] : "", status ? status[1] : "");
+			this.badge(cover, HIGHLIGHT_BADGE, count > 0 ? String(count) : "", "highlighter", `${count} highlight${count === 1 ? "" : "s"}`);
+		}
+	}
+
+	private badge(cover: HTMLElement, cls: string, text: string, icon: string, label?: string): void {
+		let badge = cover.querySelector<HTMLElement>(`:scope > .${cls}`);
+		if (!text) {
+			badge?.remove();
+			return;
+		}
+		if (badge?.dataset.text === text) return;
+		badge?.remove();
+		badge = cover.createDiv({ cls: `moonsync-card-badge ${cls}` });
+		badge.dataset.text = text;
+		if (label) badge.setAttr("aria-label", label);
+		setIcon(badge.createSpan({ cls: "moonsync-card-badge-icon" }), icon);
+		badge.createSpan({ text });
 	}
 
 	/**
@@ -202,6 +255,7 @@ export class BookBrowser {
 		for (const leaf of this.app.workspace.getLeavesOfType("bases")) {
 			const el = leaf.view.containerEl;
 			this.placeSearchBox(el, false);
+			el.querySelectorAll(`.${STATUS_BADGE}, .${HIGHLIGHT_BADGE}`).forEach((n) => n.remove());
 			el.removeClass(BROWSER_CLASS);
 			const search = el.querySelector<HTMLInputElement>(".bases-search-row input");
 			if (search?.placeholder === PLACEHOLDER) search.placeholder = "Find...";

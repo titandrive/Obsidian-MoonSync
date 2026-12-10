@@ -11442,6 +11442,15 @@ var import_obsidian10 = require("obsidian");
 var BROWSER_CLASS = "moonsync-book-browser";
 var SEARCH_ITEM = "moonsync-search-item";
 var PLACEHOLDER = "Search books";
+var STATUS_BADGE = "moonsync-card-status";
+var HIGHLIGHT_BADGE = "moonsync-card-highlights";
+var STATUS_BADGES = {
+  reading: ["Reading", "book-open"],
+  read: ["Finished", "check"],
+  paused: ["Paused", "pause"],
+  abandoned: ["Abandoned", "x"],
+  "want-to-read": ["Want to read", "bookmark"]
+};
 var BookBrowser = class {
   /** `onOpen`: run when the browser is opened (at most every 5 minutes), to pull fresh reading statuses. */
   constructor(plugin, browserPath, onOpen) {
@@ -11522,6 +11531,7 @@ var BookBrowser = class {
     const on = this.isBrowser(view);
     el.toggleClass(BROWSER_CLASS, on);
     this.placeSearchBox(el, on);
+    this.renderBadges(view, on);
     const search = el.querySelector(`.${SEARCH_ITEM} input, .bases-search-row input`);
     if (!search)
       return;
@@ -11573,6 +11583,44 @@ var BookBrowser = class {
       this.focused.add(view);
       window.setTimeout(() => search.focus(), 0);
     }
+  }
+  /**
+   * Small badges on each card's cover: the book's Hardcover status at the bottom and its highlight count top right.
+   * They're redrawn only when what they say changes, since Bases rebuilds cards as you scroll and search.
+   */
+  renderBadges(view, on) {
+    var _a, _b, _c, _d, _e, _f;
+    if (!on) {
+      view.containerEl.querySelectorAll(`.${STATUS_BADGE}, .${HIGHLIGHT_BADGE}`).forEach((n) => n.remove());
+      return;
+    }
+    for (const item of (_c = (_b = (_a = view.controller) == null ? void 0 : _a.view) == null ? void 0 : _b.items) != null ? _c : []) {
+      const cover = item == null ? void 0 : item.coverEl;
+      const file = (_d = item == null ? void 0 : item.entry) == null ? void 0 : _d.file;
+      if (!(cover instanceof HTMLElement) || !(file instanceof import_obsidian10.TFile))
+        continue;
+      const fm = (_e = this.app.metadataCache.getFileCache(file)) == null ? void 0 : _e.frontmatter;
+      const status = STATUS_BADGES[String((_f = fm == null ? void 0 : fm.hardcover_status) != null ? _f : "")];
+      const count = Number(fm == null ? void 0 : fm.highlights_count) || 0;
+      this.badge(cover, STATUS_BADGE, status ? status[0] : "", status ? status[1] : "");
+      this.badge(cover, HIGHLIGHT_BADGE, count > 0 ? String(count) : "", "highlighter", `${count} highlight${count === 1 ? "" : "s"}`);
+    }
+  }
+  badge(cover, cls, text2, icon, label) {
+    let badge = cover.querySelector(`:scope > .${cls}`);
+    if (!text2) {
+      badge == null ? void 0 : badge.remove();
+      return;
+    }
+    if ((badge == null ? void 0 : badge.dataset.text) === text2)
+      return;
+    badge == null ? void 0 : badge.remove();
+    badge = cover.createDiv({ cls: `moonsync-card-badge ${cls}` });
+    badge.dataset.text = text2;
+    if (label)
+      badge.setAttr("aria-label", label);
+    (0, import_obsidian10.setIcon)(badge.createSpan({ cls: "moonsync-card-badge-icon" }), icon);
+    badge.createSpan({ text: text2 });
   }
   /**
    * Moves Bases' search box into the toolbar (before Sort) for the browser, and back into its own row for any other
@@ -11633,6 +11681,7 @@ var BookBrowser = class {
     for (const leaf of this.app.workspace.getLeavesOfType("bases")) {
       const el = leaf.view.containerEl;
       this.placeSearchBox(el, false);
+      el.querySelectorAll(`.${STATUS_BADGE}, .${HIGHLIGHT_BADGE}`).forEach((n) => n.remove());
       el.removeClass(BROWSER_CLASS);
       const search = el.querySelector(".bases-search-row input");
       if ((search == null ? void 0 : search.placeholder) === PLACEHOLDER)
