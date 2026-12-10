@@ -508,4 +508,7 @@ views:
     icon: table
     columnSize:
       file.name: 300
+  - type: moonsync-insights
+    name: Insights
+    icon: chart-bar
 `;

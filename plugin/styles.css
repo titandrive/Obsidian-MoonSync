@@ -396,3 +396,124 @@ body.moonsync-hide-highlight-colors .callout[data-callout="warning"] {
 .moonsync-book-browser .bases-toolbar:has(.dj-base-tabs) .bases-toolbar-views-menu {
 	display: none;
 }
+
+/* The search box sits in the book browser's toolbar, always open, and fills the toolbar's free space. Bases' own
+   Search button and search row aren't needed (on phones the box sits in that row, on its own line). */
+.moonsync-book-browser .bases-toolbar-search {
+	display: none;
+}
+
+body:not(.is-mobile) .moonsync-book-browser .bases-search-row {
+	display: none !important;
+}
+
+.is-mobile .moonsync-book-browser .bases-search-row {
+	display: flex !important;
+	padding: var(--size-4-1) var(--size-4-3) var(--size-4-2);
+	border-bottom: none;
+}
+
+.is-mobile .moonsync-book-browser .bases-search-row .moonsync-search-item {
+	flex: 1 1 100%;
+}
+
+.is-mobile .moonsync-book-browser .bases-search-row input {
+	height: 36px;
+}
+
+.moonsync-book-browser .moonsync-search-item {
+	flex: 1 1 auto;
+	min-width: 110px;
+}
+
+.moonsync-book-browser .moonsync-search-item .search-input-container {
+	position: relative;
+	width: 100%;
+}
+
+.moonsync-book-browser .moonsync-search-item input {
+	height: 28px;
+	width: 100%;
+	padding-right: 4.5em;
+	border-radius: var(--radius-m);
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-modifier-form-field);
+	box-shadow: none;
+	font-size: var(--font-ui-small);
+}
+
+.moonsync-book-browser .moonsync-search-item input:focus,
+.moonsync-book-browser .moonsync-search-item input:focus-visible {
+	border-color: var(--interactive-accent);
+	box-shadow: 0 0 0 2px hsla(var(--interactive-accent-hsl), 0.2);
+}
+
+.moonsync-book-browser .moonsync-search-item .search-input-clear-button {
+	position: absolute;
+	right: 4px;
+	top: 50%;
+	transform: translateY(-50%);
+	margin: 0;
+}
+
+.moonsync-book-browser .moonsync-search-item .document-search-count {
+	right: 28px;
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+}
+
+.moonsync-book-browser .moonsync-search-item input:placeholder-shown ~ .document-search-count {
+	display: none;
+}
+
+/* The Insights view: stats on the books the browser shows (modelled on CooklangPro's recipe Insights). */
+.moonsync-insights-host { overflow-y: auto; }
+.moonsync-insights { padding: var(--size-4-4); display: flex; flex-direction: column; gap: var(--size-4-8); max-width: 1100px; }
+.moonsync-insights-empty { color: var(--text-muted); padding: var(--size-4-6) 0; }
+.moonsync-insights-section { display: flex; flex-direction: column; gap: var(--size-4-3); }
+.moonsync-insights-section-title { font-size: var(--font-ui-medium); font-weight: 600; color: var(--text-normal); padding-bottom: var(--size-4-1); border-bottom: 1px solid var(--background-modifier-border); }
+.moonsync-insights-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--size-4-3); }
+.moonsync-insights-tile, .moonsync-insights-card { background: var(--background-secondary); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-l); }
+.moonsync-insights-tile { padding: var(--size-4-3) var(--size-4-4); }
+.moonsync-insights-tile-value { font-size: 1.6em; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.moonsync-insights-tile-label { color: var(--text-muted); font-size: var(--font-ui-small); }
+.moonsync-insights-tile-hint { color: var(--text-faint); font-size: var(--font-ui-smaller); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.moonsync-insights-tile.is-clickable { cursor: var(--cursor); }
+.moonsync-insights-tile.is-clickable:hover { border-color: var(--background-modifier-border-hover); background: var(--background-modifier-hover); }
+.moonsync-insights-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--size-4-3); align-items: stretch; }
+.moonsync-insights-card { padding: var(--size-4-3) var(--size-4-4) var(--size-4-4); min-width: 0; }
+.moonsync-insights-card.is-wide { grid-column: 1 / -1; }
+.moonsync-insights-card-head { margin-bottom: var(--size-4-3); }
+.moonsync-insights-card.is-wide .moonsync-insights-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1em; }
+.moonsync-insights-card-title { font-weight: 600; display: flex; align-items: center; gap: 0.35em; }
+.moonsync-insights-card-note, .moonsync-insights-muted { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.moonsync-insights-icon { display: inline-flex; --icon-size: 14px; }
+.moonsync-insights-more { font-size: var(--font-ui-smaller); }
+.moonsync-insights-bars { display: grid; grid-template-columns: minmax(0, max-content) minmax(60px, 1fr) auto; gap: 6px 10px; align-items: center; font-size: var(--font-ui-small); }
+.moonsync-insights-bar-row { display: contents; }
+.moonsync-insights-bar-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 16em; }
+.moonsync-insights-bar-track { height: 10px; }
+.moonsync-insights-bar-fill { height: 100%; background: var(--interactive-accent); border-radius: 0 4px 4px 0; }
+.moonsync-insights-bar-value { color: var(--text-muted); font-variant-numeric: tabular-nums; text-align: right; }
+.moonsync-insights-bar-row.is-clickable > * { cursor: var(--cursor); }
+.moonsync-insights-bar-row.is-clickable:hover > .moonsync-insights-bar-label { color: var(--text-accent); text-decoration: underline; }
+.moonsync-insights-bar-row.is-clickable:hover .moonsync-insights-bar-fill { background: var(--interactive-accent-hover); }
+.moonsync-insights-list { display: flex; flex-direction: column; gap: 6px; font-size: var(--font-ui-small); }
+.moonsync-insights-list-row { display: flex; justify-content: space-between; gap: 1em; }
+.moonsync-insights-list-row > :last-child { white-space: nowrap; }
+.moonsync-insights-link { color: var(--text-normal); text-decoration: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.moonsync-insights-link:hover { color: var(--text-accent); text-decoration: underline; }
+.moonsync-insights-covers { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--size-4-3); }
+.moonsync-insights-cover-item { display: flex; flex-direction: column; gap: 2px; min-width: 0; color: var(--text-normal); text-decoration: none; font-size: var(--font-ui-small); border-radius: var(--radius-m); }
+.moonsync-insights-cover-item:hover { text-decoration: none; }
+.moonsync-insights-cover-item:hover .moonsync-insights-cover-name { color: var(--text-accent); }
+.moonsync-insights-cover { aspect-ratio: 2 / 3; border-radius: var(--radius-m); overflow: hidden; margin-bottom: 4px; background-color: var(--background-modifier-hover); color: var(--text-faint); display: flex; align-items: center; justify-content: center; }
+.moonsync-insights-cover img { width: 100%; height: 100%; object-fit: cover; }
+.moonsync-insights-cover svg { width: 32px; height: 32px; opacity: 0.5; }
+.moonsync-insights-cover-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.moonsync-insights-progress { height: 4px; border-radius: 2px; background: var(--background-modifier-border); margin-top: 2px; }
+.moonsync-insights-progress-fill { height: 100%; border-radius: 2px; background: var(--interactive-accent); }
+@media (max-width: 600px) {
+	.moonsync-insights-covers { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 40%; overflow-x: auto; scroll-snap-type: x mandatory; }
+	.moonsync-insights-cover-item { scroll-snap-align: start; }
+}
