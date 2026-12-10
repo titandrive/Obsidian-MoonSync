@@ -328,22 +328,6 @@ views:
     imageAspectRatio: 1.5
     cardSize: 160
   - type: cards
-    name: Abandoned
-    filters:
-      and:
-        - formula.status == "Abandoned"
-    order:
-      - file.name
-      - formula.details
-    sort:
-      - property: last_read
-        direction: DESC
-    icon: book-x
-    image: note.cover
-    imageFit: cover
-    imageAspectRatio: 1.5
-    cardSize: 160
-  - type: cards
     name: By author
     groupBy:
       property: note.author

@@ -182,7 +182,7 @@ export class BookInsightsView extends BasesView {
 		overview.tile("Finished", String(finished.length), `${finishedThisYear.length} in ${thisYear}`, () => this.actions.view("Finished"));
 		overview.tile("Reading", String(reading.length), undefined, () => this.actions.view("Reading"));
 		const abandoned = books.filter((b) => b.status === "Abandoned");
-		if (abandoned.length) overview.tile("Abandoned", String(abandoned.length), undefined, () => this.actions.view("Abandoned"));
+		if (abandoned.length) overview.tile("Abandoned", String(abandoned.length));
 		overview.tile("Highlights", thousands(highlights), `in ${plural(highlighted.length, "book")}`, () => this.actions.view("Most highlighted"));
 		if (pagesRead > 0) overview.tile("Pages read", thousands(pagesRead), "from progress and page counts");
 

@@ -292,7 +292,6 @@ MoonSync generates a base, `Book Browser.base`, in your books folder. It updates
 - **All books** - Cover cards for every book, A to Z, with the author and progress under each title
 - **Reading** - Books marked Currently reading on Hardcover, most recently read first
 - **Finished** - Books marked Read on Hardcover, grouped by the year you finished them
-- **Abandoned** - Books marked Did not finish on Hardcover
 - **By author** - Books grouped by author
 - **Most highlighted** - Books with highlights, most first
 - **Table** - Title, author, status, progress, highlights, last read, series, genres, pages, published date and source

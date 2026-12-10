@@ -8860,22 +8860,6 @@ views:
     imageAspectRatio: 1.5
     cardSize: 160
   - type: cards
-    name: Abandoned
-    filters:
-      and:
-        - formula.status == "Abandoned"
-    order:
-      - file.name
-      - formula.details
-    sort:
-      - property: last_read
-        direction: DESC
-    icon: book-x
-    image: note.cover
-    imageFit: cover
-    imageAspectRatio: 1.5
-    cardSize: 160
-  - type: cards
     name: By author
     groupBy:
       property: note.author
@@ -11311,7 +11295,7 @@ var BookInsightsView = class extends import_obsidian9.BasesView {
     overview.tile("Reading", String(reading.length), void 0, () => this.actions.view("Reading"));
     const abandoned = books.filter((b) => b.status === "Abandoned");
     if (abandoned.length)
-      overview.tile("Abandoned", String(abandoned.length), void 0, () => this.actions.view("Abandoned"));
+      overview.tile("Abandoned", String(abandoned.length));
     overview.tile("Highlights", thousands(highlights), `in ${plural(highlighted.length, "book")}`, () => this.actions.view("Most highlighted"));
     if (pagesRead > 0)
       overview.tile("Pages read", thousands(pagesRead), "from progress and page counts");
