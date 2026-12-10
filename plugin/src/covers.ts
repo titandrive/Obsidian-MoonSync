@@ -343,8 +343,11 @@ async function fetchFromOpenLibrary(
 					}
 
 					// Check for series information
-					if (workData.series && workData.series.length > 0) {
-						result.series = workData.series[0];
+					// Older works list series as names; newer ones as links ({ series: { key }, position }) with
+					// no name to show, so only a name is used.
+					const firstSeries = Array.isArray(workData.series) ? workData.series[0] : null;
+					if (typeof firstSeries === "string" && firstSeries.trim()) {
+						result.series = firstSeries.trim();
 					}
 				} catch {
 					// Work fetch failed, continue without description

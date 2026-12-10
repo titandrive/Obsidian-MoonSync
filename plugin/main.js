@@ -47,7 +47,7 @@ function cleanForSearch(str) {
   return str.replace(/-{2,}/g, " ").replace(/[^a-zA-Z0-9\s\u00C0-\u024F'-]/g, " ").replace(/\s+/g, " ").trim();
 }
 function escapeYaml(str) {
-  return str.replace(/"/g, '\\"').replace(/\n/g, " ");
+  return String(str != null ? str : "").replace(/"/g, '\\"').replace(/\n/g, " ");
 }
 function stripHtml(html) {
   return html.replace(/<\/(p|div|li)>/gi, "\n\n").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/&quot;/gi, '"').replace(/&apos;|&#39;/gi, "'").replace(/&#(\d+);/g, (_, code) => String.fromCharCode(parseInt(code, 10))).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
@@ -7126,8 +7126,9 @@ async function fetchFromOpenLibrary(title, author) {
             const rawDescription = typeof workData.description === "string" ? workData.description : workData.description.value || null;
             result.description = rawDescription ? stripHtml(rawDescription) : null;
           }
-          if (workData.series && workData.series.length > 0) {
-            result.series = workData.series[0];
+          const firstSeries = Array.isArray(workData.series) ? workData.series[0] : null;
+          if (typeof firstSeries === "string" && firstSeries.trim()) {
+            result.series = firstSeries.trim();
           }
         } catch (e) {
         }

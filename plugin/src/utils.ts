@@ -16,7 +16,8 @@ export function cleanForSearch(str: string): string {
  * Escape special characters for YAML strings
  */
 export function escapeYaml(str: string): string {
-	return str.replace(/"/g, '\\"').replace(/\n/g, " ");
+	// Metadata from book APIs isn't always the string its type says; never fail a note over it.
+	return String(str ?? "").replace(/"/g, '\\"').replace(/\n/g, " ");
 }
 
 /**
