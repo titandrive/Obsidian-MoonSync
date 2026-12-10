@@ -402,7 +402,7 @@ export class MoonSyncSettingTab extends PluginSettingTab {
 	}
 
 	private displayBrowserTab(container: HTMLElement): void {
-		new Setting(container).setName("Book browser").setDesc("A base of all your books: cover cards in tabs (All books, Reading, Finished, By author, Most highlighted), a table, and an Insights tab.").setHeading();
+		new Setting(container).setName("Book browser").setDesc("A base of all your books: cover cards in tabs (All books, Reading, Finished, By author, Most highlighted), a table, and an Insights tab. Install the MoonSync Book Browser plugin on each device you browse on for its toolbar search, card badges and Insights.").setHeading();
 
 		new Setting(container)
 			.setName("Generate book browser")

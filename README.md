@@ -13,7 +13,7 @@ Sync your reading highlights, notes, and progress from **Moon+ Reader** and **KO
 - **Obsidian Sync** — Automatically create and update book notes with highlights, reading progress, covers, and metadata
 - **Hardcover Sync** — Push reading status and progress to [Hardcover.app](https://hardcover.app) so your library stays up to date across platforms, including exact ISBN-based book matching for KOReader books
 - **Rich Metadata** — Book covers, descriptions, genres, series info, reading time, and ratings — sourced from [Hardcover](https://hardcover.app) (recommended), your reader's sync data, or Google Books and Open Library as a fallback
-- **Book Browser** — An Obsidian base of your whole library: cover cards in tabs, a table, a search box in the toolbar, and an Insights tab with reading stats
+- **Book Browser** — An Obsidian base of your whole library: cover cards in tabs, a table, and an Insights tab with reading stats. Add the [MoonSync Book Browser](https://github.com/titandrive/MoonSync-Book-Browser) plugin for toolbar search, cover badges and Insights
 - **Highlight Colors** — Preserve highlight colors as styled callouts
 - **File Watcher** — Automatically sync when reader cache files change (ideal for always-on servers)
 - **Smart Updates** — Only syncs when highlights or progress actually change
@@ -299,7 +299,7 @@ MoonSync generates a base, `Book Browser.base`, in your books folder. It updates
 
 Reading status comes from Hardcover, not from progress: mark a book read, paused or did-not-finish there and MoonSync copies it into the note as `hardcover_status`. Hardcover can't notify MoonSync, so the status is pulled on every sync, when you open the Book Browser (at most every 5 minutes), and with the **Refresh Hardcover status** command. Books not linked to Hardcover show "No status".
 
-The search box sits in the toolbar, always open: Ctrl+F (Cmd+F on Mac) puts the cursor there, and the **Search books** command opens the Book Browser and its search from anywhere. The toolbar keeps only the view tabs, the search box and Sort.
+MoonSync only creates the base; on its own it shows as a plain base, and the Insights tab needs the companion plugin. Install [MoonSync Book Browser](https://github.com/titandrive/MoonSync-Book-Browser) on every device you browse your books on (including phones, where MoonSync itself doesn't run) for a plain toolbar with an always-open search box (Ctrl+F, or the **Search books** command), status and highlight badges on each cover, and the Insights tab.
 
 Earlier versions made a `1. Library Index` note and a `2. Books Database` base. The Book Browser replaces both: when you update, MoonSync moves them to the trash and creates the Book Browser.
 

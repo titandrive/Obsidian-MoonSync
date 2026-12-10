@@ -8,7 +8,6 @@ import { fetchBookInfo, downloadCover, downloadAndResizeCover, BookInfoResult } 
 import { parseManualExport } from "./src/parser/manual-export";
 import { parseFrontmatter, extractFrontmatter, parseFrontmatterField, escapeYaml } from "./src/utils";
 import { lookupBookBySlug, updateHardcoverBook, removeHardcoverBook } from "./src/hardcover";
-import { BookBrowser } from "./src/browser";
 import { pullHardcoverStatuses } from "./src/status";
 import { join } from "path";
 import { watch, FSWatcher } from "fs";
@@ -38,10 +37,15 @@ export default class MoonSyncPlugin extends Plugin {
 		// Initialize content visibility CSS
 		this.updateContentVisibility();
 
-		// The book browser base gets a plain toolbar (styles.css hides the Bases buttons it doesn't need).
-		// Opening it pulls reading statuses from Hardcover (they can change there without a sync).
-		new BookBrowser(this, () => `${this.settings.outputFolder}/${this.settings.baseFileName}.base`,
-			() => this.isSyncing ? Promise.resolve(0) : pullHardcoverStatuses(this.app, this.settings)).onload();
+		// Opening the Book Browser pulls reading statuses from Hardcover (they can change there without a sync), at
+		// most every 5 minutes. How the Book Browser looks is up to the MoonSync Book Browser plugin.
+		let lastStatusPull = 0;
+		this.registerEvent(this.app.workspace.on("file-open", (file) => {
+			if (file?.path !== normalizePath(`${this.settings.outputFolder}/${this.settings.baseFileName}.base`)) return;
+			if (this.isSyncing || Date.now() - lastStatusPull < 5 * 60_000) return;
+			lastStatusPull = Date.now();
+			pullHardcoverStatuses(this.app, this.settings).catch((e) => console.debug("MoonSync: status refresh on open failed", e));
+		}));
 		this.addCommand({
 			id: "refresh-hardcover-status",
 			name: "Refresh Hardcover status",
