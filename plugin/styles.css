@@ -380,3 +380,19 @@ body.moonsync-hide-highlight-colors .callout[data-callout="tip"],
 body.moonsync-hide-highlight-colors .callout[data-callout="warning"] {
 	--callout-color: var(--callout-quote);
 }
+
+/* The book browser keeps a plain toolbar: view tabs, Sort and Search. Its views do the filtering and grouping, so
+   Bases' Filter, Properties, Group, Display, New and result-count buttons go, and cards drop their property labels.
+   With Daily Journal's view tabs showing, Bases' own views button repeats them, so it goes too. */
+.moonsync-book-browser :is(
+	.bases-toolbar-filter-menu,
+	.bases-toolbar-properties-menu,
+	.bases-toolbar-group-menu,
+	.bases-toolbar-display-menu,
+	.bases-toolbar-new-item-menu,
+	.bases-toolbar-results-menu,
+	.bases-cards-label
+),
+.moonsync-book-browser .bases-toolbar:has(.dj-base-tabs) .bases-toolbar-views-menu {
+	display: none;
+}

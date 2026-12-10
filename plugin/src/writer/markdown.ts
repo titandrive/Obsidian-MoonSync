@@ -355,103 +355,157 @@ function appendBookSection(lines: string[], heading: string, books: BookData[]):
 }
 
 export function generateBaseFile(settings: MoonSyncSettings): string {
-	const outputFolder = settings.outputFolder;
-	const indexTitle = settings.indexNoteTitle;
-	const baseTitle = settings.baseFileName;
-
-	// Build YAML structure for Obsidian Bases plugin
-	const lines: string[] = [];
-
-	// Filters section - exclude index and database files
-	lines.push("filters:");
-	lines.push("  and:");
-	// inFolder also matches the MoonReader/, KOReader/ and Manual Notes/ subfolders
-	lines.push(`    - file.inFolder("${outputFolder}")`);
-	lines.push(`    - file.name != "${indexTitle}"`);
-	lines.push(`    - file.name != "${baseTitle}"`);
-	lines.push('    - file.ext == "md"');
-
-	// Properties section - define all frontmatter fields with display names
-	lines.push("properties:");
-	lines.push("  file.name:");
-	lines.push("    displayName: Title");
-	lines.push("  author:");
-	lines.push("    displayName: Author");
-	lines.push("  genres:");
-	lines.push("    displayName: Genres");
-	lines.push("  published_date:");
-	lines.push("    displayName: Published");
-	lines.push("  page_count:");
-	lines.push("    displayName: Pages");
-	lines.push("  highlights_count:");
-	lines.push("    displayName: Highlights");
-	lines.push("  notes_count:");
-	lines.push("    displayName: Notes");
-	lines.push("  last_synced:");
-	lines.push("    displayName: Last synced");
-	lines.push("  last_read:");
-	lines.push("    displayName: Last read");
-	lines.push("  publisher:");
-	lines.push("    displayName: Publisher");
-	lines.push("  series:");
-	lines.push("    displayName: Series");
-	lines.push("  language:");
-	lines.push("    displayName: Language");
-	lines.push("  progress:");
-	lines.push("    displayName: Progress %");
-	lines.push("  manual_note:");
-	lines.push("    displayName: Manual");
-
-	// Views section - configure table and gallery views
-	lines.push("views:");
-
-	// Table view
-	lines.push("  - type: table");
-	lines.push("    name: Library");
-	lines.push("    order:");
-	lines.push("      - file.name");
-	lines.push("      - author");
-	lines.push("      - highlights_count");
-	lines.push("      - progress");
-	lines.push("      - notes_count");
-	lines.push("      - manual_note");
-	lines.push("      - last_read");
-	lines.push("      - last_synced");
-	lines.push("      - genres");
-	lines.push("      - page_count");
-	lines.push("      - publisher");
-	lines.push("      - published_date");
-	lines.push("      - language");
-	lines.push("    limit: 100");
-	lines.push("    properties:");
-	lines.push("      - file.name");
-	lines.push("      - note.author");
-	lines.push("      - note.genres");
-	lines.push("      - note.highlights_count");
-	lines.push("      - note.notes_count");
-	lines.push("      - note.progress");
-	lines.push("      - note.manual_note");
-	lines.push("      - note.published_date");
-	lines.push("      - note.publisher");
-	lines.push("      - note.page_count");
-	lines.push("      - note.series");
-	lines.push("      - note.language");
-	lines.push("      - note.last_read");
-	lines.push("      - note.last_synced");
-
-	// Gallery/Cards view
-	lines.push("  - type: cards");
-	lines.push("    name: Gallery");
-	lines.push("    order:");
-	lines.push("      - file.name");
-	lines.push("    limit: 100");
-	lines.push("    image: note.cover");
-	lines.push("    imageFit: contain");
-	lines.push("    cardSize: medium");
-	lines.push("    properties:");
-	lines.push("      - file.name");
-	lines.push("      - note.author");
-	lines.push("      - note.published_date");
-
-	return lines.join("\n");
+	// The book browser: cover cards with tab views, and a table. Each view keeps its own icon.
+	// inFolder also matches the MoonReader/, KOReader/ and Manual Notes/ subfolders.
+	const filters = [
+		"filters:",
+		"  and:",
+		`    - file.inFolder(${JSON.stringify(settings.outputFolder)})`,
+		'    - file.ext == "md"',
+		`    - file.name != ${JSON.stringify(settings.indexNoteTitle)}`,
+	].join("\n");
+	return `${filters}\n${BROWSER_BASE}`;
 }
+
+const BROWSER_BASE = `formulas:
+  pct: if(progress, number(progress.toString().replace("%", "")), null)
+  status: if(reading_status == "finished" || formula.pct >= 99.5, "Finished", if(reading_status == "reading" || formula.pct > 0, "Reading", "Not started"))
+  details: if(author, author, "") + if(author && formula.pct != null, " · ", "") + if(formula.pct != null, formula.pct.round() + "%", "")
+  year_read: if(last_read && formula.status == "Finished", date(last_read).year, null)
+  source: if(manual_note == true, "Manual", if(book_source == "koreader", "KOReader", "Moon Reader"))
+properties:
+  file.name:
+    displayName: Title
+  note.author:
+    displayName: Author
+  note.genres:
+    displayName: Genres
+  note.series:
+    displayName: Series
+  note.published_date:
+    displayName: Published
+  note.page_count:
+    displayName: Pages
+  note.highlights_count:
+    displayName: Highlights
+  note.notes_count:
+    displayName: Notes
+  note.last_read:
+    displayName: Last read
+  note.publisher:
+    displayName: Publisher
+  note.language:
+    displayName: Language
+  formula.pct:
+    displayName: Progress %
+  formula.status:
+    displayName: Status
+  formula.details:
+    displayName: Details
+  formula.year_read:
+    displayName: Year read
+  formula.source:
+    displayName: Source
+views:
+  - type: cards
+    name: All books
+    order:
+      - file.name
+      - formula.details
+    sort:
+      - property: file.name
+        direction: ASC
+    icon: library
+    image: note.cover
+    imageFit: cover
+    imageAspectRatio: 1.5
+    cardSize: 160
+  - type: cards
+    name: Reading
+    filters:
+      and:
+        - formula.status == "Reading"
+    order:
+      - file.name
+      - formula.details
+    sort:
+      - property: last_read
+        direction: DESC
+    icon: book-open
+    image: note.cover
+    imageFit: cover
+    imageAspectRatio: 1.5
+    cardSize: 160
+  - type: cards
+    name: Finished
+    filters:
+      and:
+        - formula.status == "Finished"
+    groupBy:
+      property: formula.year_read
+      direction: DESC
+    order:
+      - file.name
+      - formula.details
+    sort:
+      - property: last_read
+        direction: DESC
+    icon: book-check
+    image: note.cover
+    imageFit: cover
+    imageAspectRatio: 1.5
+    cardSize: 160
+  - type: cards
+    name: By author
+    groupBy:
+      property: note.author
+      direction: ASC
+    order:
+      - file.name
+      - formula.details
+    sort:
+      - property: published_date
+        direction: ASC
+    icon: user
+    image: note.cover
+    imageFit: cover
+    imageAspectRatio: 1.5
+    cardSize: 160
+  - type: cards
+    name: Most highlighted
+    filters:
+      and:
+        - highlights_count > 0
+    order:
+      - file.name
+      - formula.details
+      - highlights_count
+    sort:
+      - property: highlights_count
+        direction: DESC
+    icon: highlighter
+    image: note.cover
+    imageFit: cover
+    imageAspectRatio: 1.5
+    cardSize: 160
+  - type: table
+    name: Table
+    order:
+      - file.name
+      - author
+      - formula.status
+      - formula.pct
+      - highlights_count
+      - last_read
+      - series
+      - genres
+      - page_count
+      - published_date
+      - formula.source
+    sort:
+      - property: file.name
+        direction: ASC
+    icon: table
+    columnSize:
+      file.name: 300
+`;

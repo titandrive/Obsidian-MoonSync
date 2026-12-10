@@ -8,6 +8,7 @@ import { fetchBookInfo, downloadCover, downloadAndResizeCover, BookInfoResult } 
 import { parseManualExport } from "./src/parser/manual-export";
 import { parseFrontmatter, extractFrontmatter, parseFrontmatterField, escapeYaml } from "./src/utils";
 import { lookupBookBySlug, updateHardcoverBook, removeHardcoverBook } from "./src/hardcover";
+import { BookBrowser } from "./src/browser";
 import { join } from "path";
 import { watch, FSWatcher } from "fs";
 
@@ -36,6 +37,9 @@ export default class MoonSyncPlugin extends Plugin {
 
 		// Initialize content visibility CSS
 		this.updateContentVisibility();
+
+		// The book browser base gets a plain toolbar (styles.css hides the Bases buttons it doesn't need).
+		new BookBrowser(this, () => `${this.settings.outputFolder}/${this.settings.baseFileName}.base`).onload();
 
 		// Add sync command
 		this.addCommand({
