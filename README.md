@@ -276,7 +276,7 @@ Note: Enabling/disabling these options will show/hide the feature in real time.
 
 ### Vocabulary
 
-With KOReader enabled, MoonSync also brings in the words you look up in KOReader's **Vocabulary builder** (syncest uploads them as `vocab.json`). Each word gets a note in `Books/Vocabulary/` with:
+With KOReader enabled, MoonSync also brings in the words you look up in KOReader's **Vocabulary builder** (syncest uploads them as `vocab.json`). Each word gets a note in `Books/KOReader/Vocabulary/` with:
 
 - Its definition and part of speech, from Merriam-Webster when you have a dictionary key (or the Synonymous plugin's key), otherwise from the Free Dictionary
 - The sentence you found it in, and a link to the book's note

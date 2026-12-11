@@ -237,11 +237,16 @@ export function generateBaseFile(settings: MoonSyncSettings): string {
 		`    - file.inFolder(${JSON.stringify(settings.outputFolder)})`,
 		'    - file.ext == "md"',
 	].join("\n");
-	return `${filters}\n${withWordsTab(BROWSER_BASE, normalizePath(`${settings.outputFolder}/Vocabulary`))}`;
+	return `${filters}\n${withWordsTab(BROWSER_BASE, getVocabularyPath(settings))}`;
+}
+
+/** Where word notes from KOReader's Vocabulary builder go: with the KOReader book notes, since they're KOReader's. */
+export function getVocabularyPath(settings: MoonSyncSettings): string {
+	return normalizePath(`${settings.outputFolder}/KOReader/Vocabulary`);
 }
 
 /**
- * Words from KOReader's Vocabulary builder live in <books folder>/Vocabulary (see vocabulary.ts). Every book view
+ * Words from KOReader's Vocabulary builder live in <books folder>/KOReader/Vocabulary (see vocabulary.ts). Every book view
  * leaves that folder out, and a Words tab before Insights lists only it.
  */
 function withWordsTab(base: string, vocabFolder: string): string {

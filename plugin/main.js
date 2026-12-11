@@ -6551,7 +6551,7 @@ var MoonSyncSettingTab = class extends import_obsidian2.PluginSettingTab {
       if (this.plugin.settings.koreaderSyncPath) {
         this.validateKOReaderPath(this.plugin.settings.koreaderSyncPath, koreaderValidationEl);
       }
-      new import_obsidian2.Setting(container).setName("Sync vocabulary").setDesc("Words from KOReader's Vocabulary builder (synced by syncest as vocab.json) become notes in a Vocabulary folder, with their definition, the sentence you found them in and the book. They're listed in the Book Browser's Words tab.").addToggle(
+      new import_obsidian2.Setting(container).setName("Sync vocabulary").setDesc("Words from KOReader's Vocabulary builder (synced by syncest as vocab.json) become notes in KOReader/Vocabulary, with their definition, the sentence you found them in and the book. They're listed in the Book Browser's Words tab.").addToggle(
         (toggle) => toggle.setValue(this.plugin.settings.syncVocabulary).onChange(async (value) => {
           this.plugin.settings.syncVocabulary = value;
           await this.plugin.saveSettings();
@@ -8786,7 +8786,10 @@ function generateBaseFile(settings) {
     '    - file.ext == "md"'
   ].join("\n");
   return `${filters}
-${withWordsTab(BROWSER_BASE, (0, import_obsidian5.normalizePath)(`${settings.outputFolder}/Vocabulary`))}`;
+${withWordsTab(BROWSER_BASE, getVocabularyPath(settings))}`;
+}
+function getVocabularyPath(settings) {
+  return (0, import_obsidian5.normalizePath)(`${settings.outputFolder}/KOReader/Vocabulary`);
 }
 function withWordsTab(base, vocabFolder) {
   const notWords = `        - '!file.inFolder(${JSON.stringify(vocabFolder)})'`;
@@ -9031,8 +9034,34 @@ var import_promises3 = require("fs/promises");
 var import_path4 = require("path");
 init_utils();
 var MAX_LOOKUPS = 150;
-function getVocabularyPath(settings) {
-  return (0, import_obsidian7.normalizePath)(`${settings.outputFolder}/Vocabulary`);
+async function moveOldFolder(app, settings, folder) {
+  const old = (0, import_obsidian7.normalizePath)(`${settings.outputFolder}/Vocabulary`);
+  if (old === folder || !await app.vault.adapter.exists(old))
+    return;
+  const parent = folder.slice(0, folder.lastIndexOf("/"));
+  if (!await app.vault.adapter.exists(parent))
+    await app.vault.createFolder(parent);
+  const oldFolder = app.vault.getAbstractFileByPath(old);
+  if (!await app.vault.adapter.exists(folder) && oldFolder instanceof import_obsidian7.TFolder) {
+    await app.fileManager.renameFile(oldFolder, folder);
+    return;
+  }
+  if (!await app.vault.adapter.exists(folder))
+    await app.vault.createFolder(folder);
+  const listing = await app.vault.adapter.list(old);
+  for (const path of listing.files) {
+    const target = (0, import_obsidian7.normalizePath)(`${folder}/${path.slice(old.length + 1)}`);
+    if (await app.vault.adapter.exists(target))
+      continue;
+    const file = app.vault.getAbstractFileByPath(path);
+    if (file instanceof import_obsidian7.TFile)
+      await app.fileManager.renameFile(file, target);
+    else
+      await app.vault.adapter.rename(path, target);
+  }
+  const left = await app.vault.adapter.list(old);
+  if (!left.files.length && !left.folders.length)
+    await app.vault.adapter.rmdir(old, false);
 }
 async function syncVocabulary(app, settings) {
   var _a, _b, _c, _d, _e, _f, _g;
@@ -9050,6 +9079,7 @@ async function syncVocabulary(app, settings) {
   if (!words.length)
     return result;
   const folder = getVocabularyPath(settings);
+  await moveOldFolder(app, settings, folder);
   if (!await app.vault.adapter.exists(folder))
     await app.vault.createFolder(folder);
   const cachePath = (0, import_obsidian7.normalizePath)(`${folder}/.moonsync-definitions.json`);

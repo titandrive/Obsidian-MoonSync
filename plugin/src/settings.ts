@@ -191,7 +191,7 @@ export class MoonSyncSettingTab extends PluginSettingTab {
 
 			new Setting(container)
 				.setName("Sync vocabulary")
-				.setDesc("Words from KOReader's Vocabulary builder (synced by syncest as vocab.json) become notes in a Vocabulary folder, with their definition, the sentence you found them in and the book. They're listed in the Book Browser's Words tab.")
+				.setDesc("Words from KOReader's Vocabulary builder (synced by syncest as vocab.json) become notes in KOReader/Vocabulary, with their definition, the sentence you found them in and the book. They're listed in the Book Browser's Words tab.")
 				.addToggle((toggle) =>
 					toggle.setValue(this.plugin.settings.syncVocabulary).onChange(async (value) => {
 						this.plugin.settings.syncVocabulary = value;

@@ -3,12 +3,12 @@
 // (Merriam-Webster with a key, the same source the Synonymous plugin uses; Free Dictionary without one) and writes
 // a note per word to <books folder>/Vocabulary, which the Book Browser's Words tab lists.
 
-import { App, TFile, normalizePath, requestUrl } from "obsidian";
+import { App, TFile, TFolder, normalizePath, requestUrl } from "obsidian";
 import { readFile } from "fs/promises";
 import { join } from "path";
 import { MoonSyncSettings } from "./types";
 import { escapeYaml } from "./utils";
-import { generateFilename } from "./writer/markdown";
+import { generateFilename, getVocabularyPath } from "./writer/markdown";
 
 /** One entry of Syncest's vocab.json (KOReader's vocabulary_builder.sqlite3 rows). */
 interface VocabWord {
@@ -44,8 +44,32 @@ type LookupCache = Record<string, Lookup>;
 /** Dictionary lookups per sync, to stay well inside Merriam-Webster's free 1,000 a day. The rest wait for the next sync. */
 const MAX_LOOKUPS = 150;
 
-export function getVocabularyPath(settings: MoonSyncSettings): string {
-	return normalizePath(`${settings.outputFolder}/Vocabulary`);
+export { getVocabularyPath };
+
+/** Word notes used to live in <books>/Vocabulary. Move them (and the definition cache) next to the KOReader notes,
+ * through Obsidian so links to them follow. */
+async function moveOldFolder(app: App, settings: MoonSyncSettings, folder: string): Promise<void> {
+	const old = normalizePath(`${settings.outputFolder}/Vocabulary`);
+	if (old === folder || !await app.vault.adapter.exists(old)) return;
+	const parent = folder.slice(0, folder.lastIndexOf("/"));
+	if (!await app.vault.adapter.exists(parent)) await app.vault.createFolder(parent);
+	const oldFolder = app.vault.getAbstractFileByPath(old);
+	if (!await app.vault.adapter.exists(folder) && oldFolder instanceof TFolder) {
+		await app.fileManager.renameFile(oldFolder, folder);
+		return;
+	}
+	// Both exist: move what isn't there yet, then drop the old folder if that emptied it.
+	if (!await app.vault.adapter.exists(folder)) await app.vault.createFolder(folder);
+	const listing = await app.vault.adapter.list(old);
+	for (const path of listing.files) {
+		const target = normalizePath(`${folder}/${path.slice(old.length + 1)}`);
+		if (await app.vault.adapter.exists(target)) continue;
+		const file = app.vault.getAbstractFileByPath(path);
+		if (file instanceof TFile) await app.fileManager.renameFile(file, target);
+		else await app.vault.adapter.rename(path, target);
+	}
+	const left = await app.vault.adapter.list(old);
+	if (!left.files.length && !left.folders.length) await app.vault.adapter.rmdir(old, false);
 }
 
 export interface VocabularyResult {
@@ -69,6 +93,7 @@ export async function syncVocabulary(app: App, settings: MoonSyncSettings): Prom
 	if (!words.length) return result;
 
 	const folder = getVocabularyPath(settings);
+	await moveOldFolder(app, settings, folder);
 	if (!await app.vault.adapter.exists(folder)) await app.vault.createFolder(folder);
 
 	const cachePath = normalizePath(`${folder}/.moonsync-definitions.json`);
