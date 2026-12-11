@@ -9064,7 +9064,7 @@ async function moveOldFolder(app, settings, folder) {
     await app.vault.adapter.rmdir(old, false);
 }
 async function syncVocabulary(app, settings) {
-  var _a, _b, _c, _d, _e, _f, _g;
+  var _a, _b, _c, _d, _e, _f;
   const result = { created: 0, updated: 0, removed: 0 };
   if (!settings.koreaderEnabled || !settings.koreaderSyncPath || !settings.syncVocabulary)
     return result;
@@ -9093,6 +9093,15 @@ async function syncVocabulary(app, settings) {
   const key = settings.dictionaryKey.trim() || await synonymousKey(app);
   const books = bookNotes(app, settings, folder);
   const byBook = /* @__PURE__ */ new Map();
+  const addToBook = (book, w) => {
+    var _a2;
+    if (!book)
+      return;
+    const list = (_a2 = byBook.get(book.path)) != null ? _a2 : [];
+    list.push(w);
+    byBook.set(book.path, list);
+  };
+  const toForget = [];
   for (const entry of words) {
     const word = entry.word.trim();
     const id = word.toLowerCase();
@@ -9100,7 +9109,7 @@ async function syncVocabulary(app, settings) {
     const path = (0, import_obsidian7.normalizePath)(`${folder}/${name}.md`);
     if (entry.deleted) {
       const file = app.vault.getAbstractFileByPath(path);
-      if (file instanceof import_obsidian7.TFile) {
+      if (file instanceof import_obsidian7.TFile && !everLearned(await app.vault.adapter.read(path))) {
         await app.fileManager.trashFile(file);
         result.removed++;
       }
@@ -9115,14 +9124,14 @@ async function syncVocabulary(app, settings) {
       }
     }
     const book = (_b = books.get(normalizeTitle((_a = entry.title) != null ? _a : ""))) != null ? _b : null;
-    if (book) {
-      const list = (_c = byBook.get(book.path)) != null ? _c : [];
-      const first = (_d = cache[id]) == null ? void 0 : _d.meanings[0];
-      list.push({ word, name, definition: (_e = first == null ? void 0 : first.definitions[0]) != null ? _e : "", partOfSpeech: (_f = first == null ? void 0 : first.partOfSpeech) != null ? _f : "", context: contextText(entry) });
-      byBook.set(book.path, list);
-    }
     const existing = await app.vault.adapter.exists(path) ? await app.vault.adapter.read(path) : null;
-    const content = wordNote(word, entry, cache[id], (_g = book == null ? void 0 : book.basename) != null ? _g : null, existing);
+    const learned = existing !== null && isLearned(existing);
+    if (learned)
+      toForget.push(entry.word);
+    const first = (_c = cache[id]) == null ? void 0 : _c.meanings[0];
+    if (!learned)
+      addToBook(book, { word, name, definition: (_d = first == null ? void 0 : first.definitions[0]) != null ? _d : "", partOfSpeech: (_e = first == null ? void 0 : first.partOfSpeech) != null ? _e : "", context: contextText(entry) });
+    const content = wordNote(word, entry, cache[id], (_f = book == null ? void 0 : book.basename) != null ? _f : null, existing);
     if (existing === content)
       continue;
     if (existing === null) {
@@ -9135,8 +9144,34 @@ async function syncVocabulary(app, settings) {
   }
   if (cacheChanged)
     await app.vault.adapter.write(cachePath, JSON.stringify(cache));
+  if (toForget.length)
+    await forget(settings.koreaderSyncPath, toForget);
   await writeBookSections(app, settings, folder, byBook);
   return result;
+}
+function everLearned(content) {
+  var _a, _b;
+  return /^learned:/m.test((_b = (_a = content.match(/^---\n([\s\S]*?)\n---/)) == null ? void 0 : _a[1]) != null ? _b : "");
+}
+function isLearned(content) {
+  var _a, _b;
+  return /^learned:\s*true\s*$/m.test((_b = (_a = content.match(/^---\n([\s\S]*?)\n---/)) == null ? void 0 : _a[1]) != null ? _b : "");
+}
+async function forget(syncPath, forgotten) {
+  const file = (0, import_path4.join)(syncPath, "vocab.json");
+  try {
+    const raw = JSON.parse(await (0, import_promises3.readFile)(file, "utf-8"));
+    if (!Array.isArray(raw == null ? void 0 : raw.words))
+      return;
+    const gone = new Set(forgotten);
+    const now = Math.floor(Date.now() / 1e3);
+    raw.words = raw.words.map((w) => w.word && gone.has(w.word) && !w.deleted ? { word: w.word, deleted: true, deleted_time: now } : w);
+    const tmp = `${file}.moonsync-${now}.tmp`;
+    await (0, import_promises3.writeFile)(tmp, JSON.stringify(raw));
+    await (0, import_promises3.rename)(tmp, file);
+  } catch (e) {
+    console.warn("MoonSync: couldn't mark learned words in vocab.json; trying again next sync", e);
+  }
 }
 var SECTION = "## Vocabulary";
 async function writeBookSections(app, settings, folder, byBook) {
@@ -9179,7 +9214,7 @@ ${block}${out.slice(mine)}`;
 ${block}`;
 }
 function wordNote(word, entry, lookup, bookNote, existing) {
-  var _a, _b, _c, _d;
+  var _a, _b, _c, _d, _e, _f;
   const meanings = (_a = lookup == null ? void 0 : lookup.meanings) != null ? _a : [];
   const first = meanings[0];
   const context = contextText(entry);
@@ -9209,7 +9244,14 @@ function wordNote(word, entry, lookup, bookNote, existing) {
   const due = date(entry.due_time);
   if (due)
     fm.push(`next_review: ${due}`);
-  fm.push("vocabulary: true", "---", "");
+  fm.push("vocabulary: true");
+  if (existing && isLearned(existing)) {
+    fm.push("learned: true");
+    const on = (_d = (_c = existing.match(/^learned_date:\s*"?([^"\n]*)"?\s*$/m)) == null ? void 0 : _c[1]) == null ? void 0 : _d.trim();
+    if (on)
+      fm.push(`learned_date: ${on}`);
+  }
+  fm.push("---", "");
   const body = [`# ${word}`, ""];
   if (lookup == null ? void 0 : lookup.phonetic)
     body.push(`*${lookup.phonetic}*`, "");
@@ -9234,7 +9276,7 @@ function wordNote(word, entry, lookup, bookNote, existing) {
     else if (title)
       body.push(`From *${title}*`, "");
   }
-  const mine = (_d = (_c = existing == null ? void 0 : existing.match(/\n## My notes\n([\s\S]*)$/)) == null ? void 0 : _c[1]) == null ? void 0 : _d.trim();
+  const mine = (_f = (_e = existing == null ? void 0 : existing.match(/\n## My notes\n([\s\S]*)$/)) == null ? void 0 : _e[1]) == null ? void 0 : _f.trim();
   body.push("## My notes", "", ...mine ? [mine, ""] : []);
   return fm.join("\n") + body.join("\n");
 }

@@ -4,7 +4,7 @@
 // a note per word to <books folder>/Vocabulary, which the Book Browser's Words tab lists.
 
 import { App, TFile, TFolder, normalizePath, requestUrl } from "obsidian";
-import { readFile } from "fs/promises";
+import { readFile, rename, writeFile } from "fs/promises";
 import { join } from "path";
 import { MoonSyncSettings } from "./types";
 import { escapeYaml } from "./utils";
@@ -106,16 +106,25 @@ export async function syncVocabulary(app: App, settings: MoonSyncSettings): Prom
 	const key = settings.dictionaryKey.trim() || await synonymousKey(app);
 	const books = bookNotes(app, settings, folder);
 	const byBook = new Map<string, BookWord[]>();
+	const addToBook = (book: BookNote | null, w: BookWord) => {
+		if (!book) return;
+		const list = byBook.get(book.path) ?? [];
+		list.push(w);
+		byBook.set(book.path, list);
+	};
+	// Words marked learned in the Book Browser that are still in the Vocabulary builder: they get deleted there.
+	const toForget: string[] = [];
 
 	for (const entry of words) {
 		const word = entry.word!.trim();
 		const id = word.toLowerCase();
 		const name = generateFilename(word) || id;
 		const path = normalizePath(`${folder}/${name}.md`);
-		// Deleted from the Vocabulary builder: its note goes to the trash (your notes on it can be restored from there).
+		// Deleted from the Vocabulary builder: its note goes to the trash (your notes on it can be restored from there),
+		// unless you ever marked it learned, which is what deleted it: learned words keep their note, Undo included.
 		if (entry.deleted) {
 			const file = app.vault.getAbstractFileByPath(path);
-			if (file instanceof TFile) {
+			if (file instanceof TFile && !everLearned(await app.vault.adapter.read(path))) {
 				await app.fileManager.trashFile(file);
 				result.removed++;
 			}
@@ -130,13 +139,12 @@ export async function syncVocabulary(app: App, settings: MoonSyncSettings): Prom
 			}
 		}
 		const book = books.get(normalizeTitle(entry.title ?? "")) ?? null;
-		if (book) {
-			const list = byBook.get(book.path) ?? [];
-			const first = cache[id]?.meanings[0];
-			list.push({ word, name, definition: first?.definitions[0] ?? "", partOfSpeech: first?.partOfSpeech ?? "", context: contextText(entry) });
-			byBook.set(book.path, list);
-		}
 		const existing = await app.vault.adapter.exists(path) ? await app.vault.adapter.read(path) : null;
+		const learned = existing !== null && isLearned(existing);
+		if (learned) toForget.push(entry.word!);
+		const first = cache[id]?.meanings[0];
+		// Learned words leave the book's Vocabulary section (their note stays, under Learned in the Words tab).
+		if (!learned) addToBook(book, { word, name, definition: first?.definitions[0] ?? "", partOfSpeech: first?.partOfSpeech ?? "", context: contextText(entry) });
 		const content = wordNote(word, entry, cache[id], book?.basename ?? null, existing);
 		if (existing === content) continue;
 		if (existing === null) {
@@ -148,8 +156,42 @@ export async function syncVocabulary(app: App, settings: MoonSyncSettings): Prom
 		}
 	}
 	if (cacheChanged) await app.vault.adapter.write(cachePath, JSON.stringify(cache));
+
+	if (toForget.length) await forget(settings.koreaderSyncPath, toForget);
 	await writeBookSections(app, settings, folder, byBook);
 	return result;
+}
+
+/** Marked learned at some point: Undo in the Book Browser sets learned: false rather than removing it. */
+function everLearned(content: string): boolean {
+	return /^learned:/m.test(content.match(/^---\n([\s\S]*?)\n---/)?.[1] ?? "");
+}
+
+/** Marked learned in the Book Browser (learned: true in the word note's properties). */
+function isLearned(content: string): boolean {
+	return /^learned:\s*true\s*$/m.test(content.match(/^---\n([\s\S]*?)\n---/)?.[1] ?? "");
+}
+
+/**
+ * Delete learned words from the Vocabulary builder: replace their entries in syncest's vocab.json with deletions
+ * (the tombstones syncest 1.2.17 syncs), which each device applies on its next vocabulary pull. A learned word wins
+ * whatever its dates say, so this runs every sync until vocab.json no longer has the word: if a device reviewed it
+ * offline after you marked it learned, and its upload puts the word back, the next sync deletes it again.
+ */
+async function forget(syncPath: string, forgotten: string[]): Promise<void> {
+	const file = join(syncPath, "vocab.json");
+	try {
+		const raw = JSON.parse(await readFile(file, "utf-8")) as { words?: VocabWord[] };
+		if (!Array.isArray(raw?.words)) return;
+		const gone = new Set(forgotten);
+		const now = Math.floor(Date.now() / 1000);
+		raw.words = raw.words.map((w) => (w.word && gone.has(w.word) && !w.deleted ? { word: w.word, deleted: true, deleted_time: now } : w));
+		const tmp = `${file}.moonsync-${now}.tmp`;
+		await writeFile(tmp, JSON.stringify(raw));
+		await rename(tmp, file);
+	} catch (e) {
+		console.warn("MoonSync: couldn't mark learned words in vocab.json; trying again next sync", e);
+	}
 }
 
 interface BookWord { word: string; name: string; definition: string; partOfSpeech: string; context: string }
@@ -221,7 +263,14 @@ function wordNote(word: string, entry: VocabWord, lookup: Lookup | undefined, bo
 	fm.push(`reviews: ${Number(entry.review_count) || 0}`);
 	const due = date(entry.due_time);
 	if (due) fm.push(`next_review: ${due}`);
-	fm.push("vocabulary: true", "---", "");
+	fm.push("vocabulary: true");
+	// Marked learned in the Book Browser: keep it.
+	if (existing && isLearned(existing)) {
+		fm.push("learned: true");
+		const on = existing.match(/^learned_date:\s*"?([^"\n]*)"?\s*$/m)?.[1]?.trim();
+		if (on) fm.push(`learned_date: ${on}`);
+	}
+	fm.push("---", "");
 
 	const body: string[] = [`# ${word}`, ""];
 	if (lookup?.phonetic) body.push(`*${lookup.phonetic}*`, "");

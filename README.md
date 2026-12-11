@@ -286,6 +286,8 @@ Your own notes under **My notes** are kept across syncs. Each word is looked up 
 
 Each book note also gets a **Vocabulary** section, above My notes, listing the words from that book with their definition and the sentence they came from. When you delete a word from the Vocabulary builder (syncest 1.2.17 or later), its note goes to Obsidian's trash and it's removed from the book's section and the Words tab.
 
+The Words tab has a **Learn** button on each word (MoonSync Book Browser 1.0.4 or later). A learned word moves to the tab's Learned side and its note stays; on its next sync MoonSync deletes it from KOReader's Vocabulary builder (through syncest, 1.2.17 or later) and from its book's Vocabulary section, which goes away once a book has no words left. **Undo** moves it back to Learning.
+
 Settings (KOReader tab): **Sync vocabulary** turns it on or off, and **Merriam-Webster dictionary key** sets the key.
 
 ### Book Browser Tab
