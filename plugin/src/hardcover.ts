@@ -219,6 +219,37 @@ export const HARDCOVER_STATUS_NAMES: Record<number, string> = {
 	6: "ignored",
 };
 
+export interface HardcoverLibraryBook {
+	bookId: number;
+	statusId: number | null;
+	title: string;
+	authors: string[];
+	/** Printed pages: the edition you picked on Hardcover, else the book's, else its default editions'. */
+	pages: number | null;
+}
+
+/** Every book in the user's Hardcover library, with its status and page count. One request. */
+export async function fetchHardcoverLibrary(token: string): Promise<HardcoverLibraryBook[]> {
+	await rateLimitDelay();
+	const json = await hardcoverGraphQL(`query { me { user_books { book_id status_id edition { pages }
+		book { title pages contributions { author { name } } default_physical_edition { pages } default_ebook_edition { pages } } } } }`, token);
+	const out: HardcoverLibraryBook[] = [];
+	for (const ub of json?.data?.me?.[0]?.user_books ?? []) {
+		if (typeof ub?.book_id !== "number") continue;
+		const b = ub.book ?? {};
+		const pages = [ub.edition?.pages, b.pages, b.default_physical_edition?.pages, b.default_ebook_edition?.pages]
+			.find((p) => typeof p === "number" && p > 0) ?? null;
+		out.push({
+			bookId: ub.book_id,
+			statusId: typeof ub.status_id === "number" ? ub.status_id : null,
+			title: b.title ?? "",
+			authors: (b.contributions ?? []).map((c: any) => c?.author?.name).filter(Boolean),
+			pages,
+		});
+	}
+	return out;
+}
+
 /** The status of every book in the user's Hardcover library, by Hardcover book id. One request. */
 export async function fetchHardcoverStatuses(token: string): Promise<Map<number, number>> {
 	await rateLimitDelay();

@@ -290,6 +290,7 @@ function withWordsTab(base: string, vocabFolder: string): string {
 
 const BROWSER_BASE = `formulas:
   pct: if(progress, number(progress.toString().replace("%", "")), null)
+  pages: if(hardcover_pages, hardcover_pages, page_count)
   status: if(hardcover_status == "reading", "Reading", if(hardcover_status == "read", "Finished", if(hardcover_status == "abandoned", "Abandoned", if(hardcover_status == "paused", "Paused", if(hardcover_status == "want-to-read", "Want to read", "No status")))))
   details: if(author, author, "") + if(author && formula.pct != null, " · ", "") + if(formula.pct != null, formula.pct.round() + "%", "")
   year_read: if(last_read && formula.status == "Finished", date(last_read).year, null)
@@ -305,7 +306,7 @@ properties:
     displayName: Series
   note.published_date:
     displayName: Published
-  note.page_count:
+  formula.pages:
     displayName: Pages
   note.highlights_count:
     displayName: Highlights
@@ -420,7 +421,7 @@ views:
       - last_read
       - series
       - genres
-      - page_count
+      - formula.pages
       - published_date
       - formula.source
     sort:

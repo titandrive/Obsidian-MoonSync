@@ -103,8 +103,8 @@ function extractFrontmatter(content) {
 }
 function parseFrontmatterField(frontmatter, fieldName) {
   const regex = new RegExp(`^${fieldName}:\\s*"?([^"\\n]+)"?`, "m");
-  const match = frontmatter.match(regex);
-  return match ? match[1].trim() : null;
+  const match2 = frontmatter.match(regex);
+  return match2 ? match2[1].trim() : null;
 }
 function parseFrontmatter(content) {
   const frontmatter = extractFrontmatter(content);
@@ -163,6 +163,7 @@ var hardcover_exports = {};
 __export(hardcover_exports, {
   HARDCOVER_STATUS_NAMES: () => HARDCOVER_STATUS_NAMES,
   batchSearchHardcover: () => batchSearchHardcover,
+  fetchHardcoverLibrary: () => fetchHardcoverLibrary,
   fetchHardcoverStatuses: () => fetchHardcoverStatuses,
   lookupBookBySlug: () => lookupBookBySlug,
   removeHardcoverBook: () => removeHardcoverBook,
@@ -290,6 +291,30 @@ async function hardcoverGraphQL(query, token, variables) {
     throw new Error(json.errors[0].message);
   }
   return json;
+}
+async function fetchHardcoverLibrary(token) {
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k;
+  await rateLimitDelay();
+  const json = await hardcoverGraphQL(`query { me { user_books { book_id status_id edition { pages }
+		book { title pages contributions { author { name } } default_physical_edition { pages } default_ebook_edition { pages } } } } }`, token);
+  const out = [];
+  for (const ub of (_d = (_c = (_b = (_a = json == null ? void 0 : json.data) == null ? void 0 : _a.me) == null ? void 0 : _b[0]) == null ? void 0 : _c.user_books) != null ? _d : []) {
+    if (typeof (ub == null ? void 0 : ub.book_id) !== "number")
+      continue;
+    const b = (_e = ub.book) != null ? _e : {};
+    const pages = (_i = [(_f = ub.edition) == null ? void 0 : _f.pages, b.pages, (_g = b.default_physical_edition) == null ? void 0 : _g.pages, (_h = b.default_ebook_edition) == null ? void 0 : _h.pages].find((p) => typeof p === "number" && p > 0)) != null ? _i : null;
+    out.push({
+      bookId: ub.book_id,
+      statusId: typeof ub.status_id === "number" ? ub.status_id : null,
+      title: (_j = b.title) != null ? _j : "",
+      authors: ((_k = b.contributions) != null ? _k : []).map((c) => {
+        var _a2;
+        return (_a2 = c == null ? void 0 : c.author) == null ? void 0 : _a2.name;
+      }).filter(Boolean),
+      pages
+    });
+  }
+  return out;
 }
 async function fetchHardcoverStatuses(token) {
   var _a, _b, _c, _d;
@@ -545,9 +570,9 @@ async function batchSearchHardcover(books, token, onProgress) {
       }
     }
     if (!foundId) {
-      const match = await fullTextSearchForId(book.title, book.author, token);
-      if (match)
-        foundId = match.id;
+      const match2 = await fullTextSearchForId(book.title, book.author, token);
+      if (match2)
+        foundId = match2.id;
     }
     if (foundId) {
       idToKeys.set(foundId, key);
@@ -625,20 +650,20 @@ async function searchHardcoverBook(title, author, token, excludeId) {
   } catch (error) {
     console.debug("MoonSync: Hardcover title-only search failed", error);
   }
-  const match = await fullTextSearchForId(title, author, token, excludeId);
-  if (match) {
+  const match2 = await fullTextSearchForId(title, author, token, excludeId);
+  if (match2) {
     let pages = null;
     let slug = "";
     try {
       await rateLimitDelay();
-      const detailQuery = `{ books(where: { id: { _eq: ${match.id} } }, limit: 1) { slug pages } }`;
+      const detailQuery = `{ books(where: { id: { _eq: ${match2.id} } }, limit: 1) { slug pages } }`;
       const detailResult = await hardcoverGraphQL(detailQuery, token);
       const detail = (_h = (_g = detailResult.data) == null ? void 0 : _g.books) == null ? void 0 : _h[0];
       pages = (_i = detail == null ? void 0 : detail.pages) != null ? _i : null;
       slug = (_j = detail == null ? void 0 : detail.slug) != null ? _j : "";
     } catch (e) {
     }
-    return { id: match.id, title: match.title, slug, pages };
+    return { id: match2.id, title: match2.title, slug, pages };
   }
   return null;
 }
@@ -919,11 +944,11 @@ async function syncBooksToHardcover(books, token, onProgress) {
       let slug = (_b = book.cachedSlug) != null ? _b : "";
       let editionId = null;
       if (hardcoverId === null) {
-        const match = await searchHardcoverBook(book.title, book.author, token);
-        if (match) {
-          hardcoverId = match.id;
-          pages = (_c = match.pages) != null ? _c : pages;
-          slug = match.slug;
+        const match2 = await searchHardcoverBook(book.title, book.author, token);
+        if (match2) {
+          hardcoverId = match2.id;
+          pages = (_c = match2.pages) != null ? _c : pages;
+          slug = match2.slug;
           result.newIds.push({ title: book.title, author: book.author, hardcoverId, slug });
         } else {
           console.debug(`MoonSync: Could not find "${book.title}" on Hardcover, skipping`);
@@ -943,11 +968,11 @@ async function syncBooksToHardcover(books, token, onProgress) {
       let updated = await updateHardcoverBook(hardcoverId, statusId, p, pages, token, editionId);
       if (updated.badEdition) {
         console.debug(`MoonSync: Bad edition ${hardcoverId} for "${book.title}", searching for alternative`);
-        const match = await searchHardcoverBook(book.title, book.author, token, hardcoverId);
-        if (match) {
-          hardcoverId = match.id;
-          pages = (_e = match.pages) != null ? _e : pages;
-          slug = match.slug;
+        const match2 = await searchHardcoverBook(book.title, book.author, token, hardcoverId);
+        if (match2) {
+          hardcoverId = match2.id;
+          pages = (_e = match2.pages) != null ? _e : pages;
+          slug = match2.slug;
           result.newIds.push({ title: book.title, author: book.author, hardcoverId, slug });
           const details = await getHardcoverSyncDetails(hardcoverId, token);
           editionId = details.editionId;
@@ -1140,12 +1165,12 @@ async function syncKOReaderHighlights(bookId, editionId, highlights, totalPages,
     const unusedEntries = new Set(existingEntries.map((entry) => entry.id));
     for (const highlight of withContent) {
       const expected = highlightJournalContent(highlight);
-      const match = existingEntries.find(
+      const match2 = existingEntries.find(
         (entry) => unusedEntries.has(entry.id) && entry.event === expected.event && entry.entry.trim() === expected.text
       );
-      if (match) {
-        result.journalMap[highlight.highlightId] = match.id;
-        unusedEntries.delete(match.id);
+      if (match2) {
+        result.journalMap[highlight.highlightId] = match2.id;
+        unusedEntries.delete(match2.id);
       }
     }
   }
@@ -8083,12 +8108,12 @@ function parseAnnotationFile(data, filename) {
 function parseProgressFile(data) {
   try {
     const content = data.toString("utf-8").trim();
-    const match = content.match(/^(\d+)\*(\d+)@\d+#\d+:(\d+(?:\.\d+)?)%$/);
-    if (match) {
+    const match2 = content.match(/^(\d+)\*(\d+)@\d+#\d+:(\d+(?:\.\d+)?)%$/);
+    if (match2) {
       return {
-        timestamp: parseInt(match[1], 10),
-        chapter: parseInt(match[2], 10),
-        progress: parseFloat(match[3])
+        timestamp: parseInt(match2[1], 10),
+        chapter: parseInt(match2[2], 10),
+        progress: parseFloat(match2[3])
       };
     }
   } catch (e) {
@@ -8448,7 +8473,7 @@ function computeKOReaderHash(annotations) {
   return computeAnnotationsHash(annotations);
 }
 function generateKOReaderBookNote(bookData, settings, cachedInfo, coverPath, readingTime) {
-  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n;
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m;
   const lines = [];
   const title = (_a = cachedInfo == null ? void 0 : cachedInfo.title) != null ? _a : bookData.title;
   const author = bookData.author;
@@ -8456,10 +8481,10 @@ function generateKOReaderBookNote(bookData, settings, cachedInfo, coverPath, rea
   const description = rawDescription ? stripHtml(rawDescription) : null;
   const publishedDate = (_e = (_d = bookData.publishedDate) != null ? _d : cachedInfo == null ? void 0 : cachedInfo.publishedDate) != null ? _e : null;
   const publisher = (_g = (_f = bookData.publisher) != null ? _f : cachedInfo == null ? void 0 : cachedInfo.publisher) != null ? _g : null;
-  const pageCount = (_i = (_h = cachedInfo == null ? void 0 : cachedInfo.pageCount) != null ? _h : bookData.pageCount) != null ? _i : null;
-  const genres = (_j = cachedInfo == null ? void 0 : cachedInfo.genres) != null ? _j : null;
-  const series = (_l = (_k = bookData.series) != null ? _k : cachedInfo == null ? void 0 : cachedInfo.series) != null ? _l : null;
-  const language = (_n = (_m = bookData.language) != null ? _m : cachedInfo == null ? void 0 : cachedInfo.language) != null ? _n : null;
+  const pageCount = (_h = cachedInfo == null ? void 0 : cachedInfo.pageCount) != null ? _h : null;
+  const genres = (_i = cachedInfo == null ? void 0 : cachedInfo.genres) != null ? _i : null;
+  const series = (_k = (_j = bookData.series) != null ? _j : cachedInfo == null ? void 0 : cachedInfo.series) != null ? _k : null;
+  const language = (_m = (_l = bookData.language) != null ? _l : cachedInfo == null ? void 0 : cachedInfo.language) != null ? _m : null;
   const notesCount = bookData.annotations.filter(
     (a) => {
       var _a2;
@@ -8602,6 +8627,9 @@ function mergeKOReaderNote(existingContent, bookData, settings, cachedInfo, cove
   const hcStatus = existingContent.match(/^hardcover_status: .+$/m);
   if (hcStatus)
     hardcoverFields.push(hcStatus[0]);
+  const hcPages = existingContent.match(/^hardcover_pages: .+$/m);
+  if (hcPages)
+    hardcoverFields.push(hcPages[0]);
   let fresh = generateKOReaderBookNote(bookData, settings, cachedInfo, coverPath, readingTime);
   if (hardcoverFields.length > 0) {
     fresh = fresh.replace(/\n---\n/, `
@@ -8842,6 +8870,7 @@ ${views.join("\n")}`;
 }
 var BROWSER_BASE = `formulas:
   pct: if(progress, number(progress.toString().replace("%", "")), null)
+  pages: if(hardcover_pages, hardcover_pages, page_count)
   status: if(hardcover_status == "reading", "Reading", if(hardcover_status == "read", "Finished", if(hardcover_status == "abandoned", "Abandoned", if(hardcover_status == "paused", "Paused", if(hardcover_status == "want-to-read", "Want to read", "No status")))))
   details: if(author, author, "") + if(author && formula.pct != null, " \xB7 ", "") + if(formula.pct != null, formula.pct.round() + "%", "")
   year_read: if(last_read && formula.status == "Finished", date(last_read).year, null)
@@ -8857,7 +8886,7 @@ properties:
     displayName: Series
   note.published_date:
     displayName: Published
-  note.page_count:
+  formula.pages:
     displayName: Pages
   note.highlights_count:
     displayName: Highlights
@@ -8972,7 +9001,7 @@ views:
       - last_read
       - series
       - genres
-      - page_count
+      - formula.pages
       - published_date
       - formula.source
     sort:
@@ -8990,38 +9019,82 @@ views:
 var import_obsidian6 = require("obsidian");
 init_hardcover();
 async function pullHardcoverStatuses(app, settings) {
-  var _a, _b, _c, _d, _e, _f;
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i;
   if (!settings.hardcoverEnabled || !settings.hardcoverToken)
     return 0;
-  const statuses = await fetchHardcoverStatuses(settings.hardcoverToken);
+  const library = await fetchHardcoverLibrary(settings.hardcoverToken);
+  if (!library.length)
+    return 0;
+  const byId = new Map(library.map((b) => [b.bookId, b]));
+  const byTitle = /* @__PURE__ */ new Map();
+  for (const b of library) {
+    const k = normalizeTitle(b.title);
+    if (k)
+      byTitle.set(k, [...(_a = byTitle.get(k)) != null ? _a : [], b]);
+  }
   const root = (0, import_obsidian6.normalizePath)(settings.outputFolder) + "/";
   let changed = 0;
   for (const file of app.vault.getMarkdownFiles()) {
     if (!file.path.startsWith(root))
       continue;
     const text = await app.vault.read(file);
-    const fm = (_a = /^---\n([\s\S]*?)\n---/.exec(text)) == null ? void 0 : _a[1];
-    const id = fm ? Number((_b = /^hardcover_id:\s*"?(\d+)"?\s*$/m.exec(fm)) == null ? void 0 : _b[1]) : NaN;
-    if (!Number.isFinite(id))
+    const fm = (_b = /^---\n([\s\S]*?)\n---/.exec(text)) == null ? void 0 : _b[1];
+    if (!fm || /^vocabulary:\s*true\s*$/m.test(fm))
       continue;
-    const want = (_d = HARDCOVER_STATUS_NAMES[(_c = statuses.get(id)) != null ? _c : -1]) != null ? _d : null;
-    const have = (_f = (_e = /^hardcover_status:\s*"?([^"\n]*)"?\s*$/m.exec(fm)) == null ? void 0 : _e[1]) != null ? _f : null;
-    if (want === have)
+    const id = Number((_c = /^hardcover_id:\s*"?(\d+)"?\s*$/m.exec(fm)) == null ? void 0 : _c[1]);
+    const linked = Number.isFinite(id);
+    const book = linked ? byId.get(id) : match(byTitle, (_d = field(fm, "title")) != null ? _d : file.basename, field(fm, "author"));
+    const want = {};
+    if (linked)
+      want.hardcover_status = (_g = HARDCOVER_STATUS_NAMES[(_f = (_e = byId.get(id)) == null ? void 0 : _e.statusId) != null ? _f : -1]) != null ? _g : null;
+    else if (book)
+      want.hardcover_status = (_i = HARDCOVER_STATUS_NAMES[(_h = book.statusId) != null ? _h : -1]) != null ? _i : null;
+    if (book == null ? void 0 : book.pages)
+      want.hardcover_pages = String(book.pages);
+    const updates = Object.entries(want).filter(([k, v]) => {
+      var _a2;
+      return ((_a2 = field(fm, k)) != null ? _a2 : null) !== v;
+    });
+    if (!updates.length)
       continue;
-    await setStatus(app, file, want);
+    await setFields(app, file, Object.fromEntries(updates));
     changed++;
   }
   return changed;
 }
-async function setStatus(app, file, status) {
+function field(fm, key) {
+  var _a, _b;
+  const v = (_b = (_a = new RegExp(`^${key}:\\s*(.*)$`, "m").exec(fm)) == null ? void 0 : _a[1]) == null ? void 0 : _b.trim();
+  return v === void 0 ? void 0 : v.replace(/^"(.*)"$/, "$1").replace(/\\(["\\])/g, "$1");
+}
+function normalizeTitle(t) {
+  return t.toLowerCase().split(/[:(]/)[0].trim().replace(/^(the|a|an)\s+/, "").replace(/[^a-z0-9]/g, "");
+}
+var lastName = (a) => {
+  var _a;
+  return (_a = a.toLowerCase().replace(/[^a-z\s]/g, " ").trim().split(/\s+/).pop()) != null ? _a : "";
+};
+function match(byTitle, title, author) {
+  var _a;
+  const found = (_a = byTitle.get(normalizeTitle(title))) != null ? _a : [];
+  const last = author ? lastName(author) : "";
+  const byAuthor = last ? found.filter((b) => b.authors.some((a) => lastName(a) === last)) : [];
+  if (byAuthor.length === 1)
+    return byAuthor[0];
+  return found.length === 1 && !(last && found[0].authors.length && !byAuthor.length) ? found[0] : void 0;
+}
+async function setFields(app, file, fields) {
   await app.vault.process(file, (text) => {
     const m = /^---\n([\s\S]*?)\n---/.exec(text);
     if (!m)
       return text;
-    let fm = m[1].replace(/^hardcover_status:.*\n?/gm, "").replace(/\n+$/, "");
-    if (status)
-      fm += `
-hardcover_status: "${status}"`;
+    let fm = m[1];
+    for (const [key, value] of Object.entries(fields)) {
+      fm = fm.replace(new RegExp(`^${key}:.*\\n?`, "gm"), "").replace(/\n+$/, "");
+      if (value !== null)
+        fm += `
+${key}: ${/^\d+$/.test(value) ? value : `"${value}"`}`;
+    }
     return `---
 ${fm}
 ---` + text.slice(m[0].length);
@@ -9123,7 +9196,7 @@ async function syncVocabulary(app, settings) {
         cacheChanged = true;
       }
     }
-    const book = (_b = books.get(normalizeTitle((_a = entry.title) != null ? _a : ""))) != null ? _b : null;
+    const book = (_b = books.get(normalizeTitle2((_a = entry.title) != null ? _a : ""))) != null ? _b : null;
     const existing = await app.vault.adapter.exists(path) ? await app.vault.adapter.read(path) : null;
     const learned = existing !== null && isLearned(existing);
     if (learned)
@@ -9295,14 +9368,14 @@ function bookNotes(app, settings, vocabFolder) {
       continue;
     const title = (_b = (_a = app.metadataCache.getFileCache(file)) == null ? void 0 : _a.frontmatter) == null ? void 0 : _b.title;
     for (const t of [typeof title === "string" ? title : "", file.basename]) {
-      const k = normalizeTitle(t);
+      const k = normalizeTitle2(t);
       if (k && !map.has(k))
         map.set(k, { path: file.path, basename: file.basename });
     }
   }
   return map;
 }
-function normalizeTitle(t) {
+function normalizeTitle2(t) {
   return t.toLowerCase().split(/[:(]/)[0].replace(/^(the|a|an)\s+/, "").replace(/[^a-z0-9]/g, "");
 }
 async function synonymousKey(app) {
@@ -9966,7 +10039,7 @@ async function scanCustomBooks(app, baseOutputPath, mrOutputPath, koreaderOutput
   }
   return all;
 }
-async function hasNotesWithField(app, folderPath, field) {
+async function hasNotesWithField(app, folderPath, field2) {
   try {
     const listing = await app.vault.adapter.list(folderPath);
     for (const filePath of listing.files) {
@@ -9974,7 +10047,7 @@ async function hasNotesWithField(app, folderPath, field) {
         continue;
       try {
         const content = await app.vault.adapter.read(filePath);
-        if (content.includes(field))
+        if (content.includes(field2))
           return true;
       } catch (e) {
       }
@@ -12392,9 +12465,9 @@ ${fields}
       skipNextLines = false;
       const fieldMatch = line.match(/^(\w+):/);
       if (fieldMatch) {
-        const field = fieldMatch[1];
-        if (fieldsToReplace.has(field)) {
-          if (field === "genres") {
+        const field2 = fieldMatch[1];
+        if (fieldsToReplace.has(field2)) {
+          if (field2 === "genres") {
             skipNextLines = true;
           }
           continue;

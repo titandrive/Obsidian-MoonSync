@@ -92,7 +92,9 @@ export function generateKOReaderBookNote(
 	const description = rawDescription ? stripHtml(rawDescription) : null;
 	const publishedDate = bookData.publishedDate ?? cachedInfo?.publishedDate ?? null;
 	const publisher = bookData.publisher ?? cachedInfo?.publisher ?? null;
-	const pageCount = cachedInfo?.pageCount ?? bookData.pageCount ?? null;
+	// The book's length from its metadata. Not KOReader's own page count: that's pages on your screen at your font
+	// size, and grows with the text (it still shows in the Reading progress callout as "Page x of y").
+	const pageCount = cachedInfo?.pageCount ?? null;
 	const genres = cachedInfo?.genres ?? null;
 	const series = bookData.series ?? cachedInfo?.series ?? null;
 	const language = bookData.language ?? cachedInfo?.language ?? null;
@@ -260,6 +262,9 @@ export function mergeKOReaderNote(
 	// The reading status pulled from Hardcover (see status.ts): the generator never writes it.
 	const hcStatus = existingContent.match(/^hardcover_status: .+$/m);
 	if (hcStatus) hardcoverFields.push(hcStatus[0]);
+	// The printed page count from Hardcover (see status.ts): the generator never writes it either.
+	const hcPages = existingContent.match(/^hardcover_pages: .+$/m);
+	if (hcPages) hardcoverFields.push(hcPages[0]);
 
 	let fresh = generateKOReaderBookNote(bookData, settings, cachedInfo, coverPath, readingTime);
 
