@@ -3,7 +3,7 @@
 // (Merriam-Webster with a key, the same source the Synonymous plugin uses; Free Dictionary without one) and writes
 // a note per word to <books folder>/Vocabulary, which the Book Browser's Words tab lists.
 
-import { App, normalizePath, requestUrl } from "obsidian";
+import { App, TFile, normalizePath, requestUrl } from "obsidian";
 import { readFile } from "fs/promises";
 import { join } from "path";
 import { MoonSyncSettings } from "./types";
@@ -22,6 +22,8 @@ interface VocabWord {
 	highlight?: string | null;
 	prev_context?: string | null;
 	next_context?: string | null;
+	/** A tombstone: the word was deleted from the Vocabulary builder (syncest 1.2.17+). */
+	deleted?: boolean;
 }
 
 interface Meaning {
@@ -49,10 +51,11 @@ export function getVocabularyPath(settings: MoonSyncSettings): string {
 export interface VocabularyResult {
 	created: number;
 	updated: number;
+	removed: number;
 }
 
 export async function syncVocabulary(app: App, settings: MoonSyncSettings): Promise<VocabularyResult> {
-	const result: VocabularyResult = { created: 0, updated: 0 };
+	const result: VocabularyResult = { created: 0, updated: 0, removed: 0 };
 	if (!settings.koreaderEnabled || !settings.koreaderSyncPath || !settings.syncVocabulary) return result;
 
 	let words: VocabWord[];
@@ -82,6 +85,17 @@ export async function syncVocabulary(app: App, settings: MoonSyncSettings): Prom
 	for (const entry of words) {
 		const word = entry.word!.trim();
 		const id = word.toLowerCase();
+		const name = generateFilename(word) || id;
+		const path = normalizePath(`${folder}/${name}.md`);
+		// Deleted from the Vocabulary builder: its note goes to the trash (your notes on it can be restored from there).
+		if (entry.deleted) {
+			const file = app.vault.getAbstractFileByPath(path);
+			if (file instanceof TFile) {
+				await app.fileManager.trashFile(file);
+				result.removed++;
+			}
+			continue;
+		}
 		if (!cache[id] && lookups < MAX_LOOKUPS) {
 			lookups++;
 			const found = await lookUp(id, key);
@@ -90,12 +104,11 @@ export async function syncVocabulary(app: App, settings: MoonSyncSettings): Prom
 				cacheChanged = true;
 			}
 		}
-		const name = generateFilename(word) || id;
-		const path = normalizePath(`${folder}/${name}.md`);
 		const book = books.get(normalizeTitle(entry.title ?? "")) ?? null;
 		if (book) {
 			const list = byBook.get(book.path) ?? [];
-			list.push({ word, name, definition: cache[id]?.meanings[0]?.definitions[0] ?? "" });
+			const first = cache[id]?.meanings[0];
+			list.push({ word, name, definition: first?.definitions[0] ?? "", partOfSpeech: first?.partOfSpeech ?? "", context: contextText(entry) });
 			byBook.set(book.path, list);
 		}
 		const existing = await app.vault.adapter.exists(path) ? await app.vault.adapter.read(path) : null;
@@ -114,7 +127,7 @@ export async function syncVocabulary(app: App, settings: MoonSyncSettings): Prom
 	return result;
 }
 
-interface BookWord { word: string; name: string; definition: string }
+interface BookWord { word: string; name: string; definition: string; partOfSpeech: string; context: string }
 
 const SECTION = "## Vocabulary";
 
@@ -136,10 +149,14 @@ async function writeBookSections(app: App, settings: MoonSyncSettings, folder: s
 	}
 }
 
+/** Each word like its card in the Words tab: the word (linked to its note), part of speech, definition, and the
+ * sentence it came from with the word in bold. */
 function section(folder: string, words: BookWord[]): string {
 	const lines = [SECTION, ""];
 	for (const w of [...words].sort((a, b) => a.word.localeCompare(b.word))) {
-		lines.push(`- **[[${folder}/${w.name}|${w.word}]]**${w.definition ? ` - ${w.definition}` : ""}`);
+		const pos = w.partOfSpeech ? ` *${w.partOfSpeech}*` : "";
+		lines.push(`- **[[${folder}/${w.name}|${w.word}]]**${pos}${w.definition ? ` - ${w.definition}` : ""}`);
+		if (w.context) lines.push(`    > ${w.context}`);
 	}
 	return lines.join("\n") + "\n";
 }

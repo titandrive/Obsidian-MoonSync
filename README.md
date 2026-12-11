@@ -284,6 +284,8 @@ With KOReader enabled, MoonSync also brings in the words you look up in KOReader
 
 Your own notes under **My notes** are kept across syncs. Each word is looked up once (up to 150 new words per sync). The Book Browser's **Words** tab lists them all. KOReader doesn't record the page a word was on, so there's no page number.
 
+Each book note also gets a **Vocabulary** section, above My notes, listing the words from that book with their definition and the sentence they came from. When you delete a word from the Vocabulary builder (syncest 1.2.17 or later), its note goes to Obsidian's trash and it's removed from the book's section and the Words tab.
+
 Settings (KOReader tab): **Sync vocabulary** turns it on or off, and **Merriam-Webster dictionary key** sets the key.
 
 ### Book Browser Tab

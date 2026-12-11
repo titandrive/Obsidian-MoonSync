@@ -9036,7 +9036,7 @@ function getVocabularyPath(settings) {
 }
 async function syncVocabulary(app, settings) {
   var _a, _b, _c, _d, _e, _f, _g;
-  const result = { created: 0, updated: 0 };
+  const result = { created: 0, updated: 0, removed: 0 };
   if (!settings.koreaderEnabled || !settings.koreaderSyncPath || !settings.syncVocabulary)
     return result;
   let words;
@@ -9066,6 +9066,16 @@ async function syncVocabulary(app, settings) {
   for (const entry of words) {
     const word = entry.word.trim();
     const id = word.toLowerCase();
+    const name = generateFilename(word) || id;
+    const path = (0, import_obsidian7.normalizePath)(`${folder}/${name}.md`);
+    if (entry.deleted) {
+      const file = app.vault.getAbstractFileByPath(path);
+      if (file instanceof import_obsidian7.TFile) {
+        await app.fileManager.trashFile(file);
+        result.removed++;
+      }
+      continue;
+    }
     if (!cache[id] && lookups < MAX_LOOKUPS) {
       lookups++;
       const found = await lookUp(id, key);
@@ -9074,12 +9084,11 @@ async function syncVocabulary(app, settings) {
         cacheChanged = true;
       }
     }
-    const name = generateFilename(word) || id;
-    const path = (0, import_obsidian7.normalizePath)(`${folder}/${name}.md`);
     const book = (_b = books.get(normalizeTitle((_a = entry.title) != null ? _a : ""))) != null ? _b : null;
     if (book) {
       const list = (_c = byBook.get(book.path)) != null ? _c : [];
-      list.push({ word, name, definition: (_f = (_e = (_d = cache[id]) == null ? void 0 : _d.meanings[0]) == null ? void 0 : _e.definitions[0]) != null ? _f : "" });
+      const first = (_d = cache[id]) == null ? void 0 : _d.meanings[0];
+      list.push({ word, name, definition: (_e = first == null ? void 0 : first.definitions[0]) != null ? _e : "", partOfSpeech: (_f = first == null ? void 0 : first.partOfSpeech) != null ? _f : "", context: contextText(entry) });
       byBook.set(book.path, list);
     }
     const existing = await app.vault.adapter.exists(path) ? await app.vault.adapter.read(path) : null;
@@ -9120,7 +9129,10 @@ ${SECTION}
 function section(folder, words) {
   const lines = [SECTION, ""];
   for (const w of [...words].sort((a, b) => a.word.localeCompare(b.word))) {
-    lines.push(`- **[[${folder}/${w.name}|${w.word}]]**${w.definition ? ` - ${w.definition}` : ""}`);
+    const pos = w.partOfSpeech ? ` *${w.partOfSpeech}*` : "";
+    lines.push(`- **[[${folder}/${w.name}|${w.word}]]**${pos}${w.definition ? ` - ${w.definition}` : ""}`);
+    if (w.context)
+      lines.push(`    > ${w.context}`);
   }
   return lines.join("\n") + "\n";
 }
