@@ -67,6 +67,8 @@ export interface MoonSyncSettings {
 	moonReaderEnabled: boolean;
 	koreaderEnabled: boolean;
 	koreaderSyncPath: string;
+	syncVocabulary: boolean;
+	dictionaryKey: string;
 	outputFolder: string;
 	syncOnStartup: boolean;
 	watchForChanges: boolean;
@@ -92,6 +94,8 @@ export const DEFAULT_SETTINGS: MoonSyncSettings = {
 	moonReaderEnabled: true,
 	koreaderEnabled: false,
 	koreaderSyncPath: "",
+	syncVocabulary: true,
+	dictionaryKey: "",
 	outputFolder: "Books",
 	syncOnStartup: true,
 	watchForChanges: false,

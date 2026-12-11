@@ -7,6 +7,7 @@ import {
 	formatDate,
 } from "../types";
 import { escapeYaml, computeHighlightsHash } from "../utils";
+import { normalizePath } from "obsidian";
 
 /**
  * Generate a markdown note for a book with its highlights and reading progress
@@ -236,7 +237,50 @@ export function generateBaseFile(settings: MoonSyncSettings): string {
 		`    - file.inFolder(${JSON.stringify(settings.outputFolder)})`,
 		'    - file.ext == "md"',
 	].join("\n");
-	return `${filters}\n${BROWSER_BASE}`;
+	return `${filters}\n${withWordsTab(BROWSER_BASE, normalizePath(`${settings.outputFolder}/Vocabulary`))}`;
+}
+
+/**
+ * Words from KOReader's Vocabulary builder live in <books folder>/Vocabulary (see vocabulary.ts). Every book view
+ * leaves that folder out, and a Words tab before Insights lists only it.
+ */
+function withWordsTab(base: string, vocabFolder: string): string {
+	const notWords = `        - '!file.inFolder(${JSON.stringify(vocabFolder)})'`;
+	const [head, rest] = base.split("\nviews:\n");
+	const views = rest.split(/\n(?=  - type: )/).map((view) => {
+		if (!view.trim()) return view;
+		if (view.includes("\n    filters:\n      and:\n")) return view.replace("\n    filters:\n      and:\n", `\n    filters:\n      and:\n${notWords}\n`);
+		return view.replace(/(\n    name: [^\n]*)/, `$1\n    filters:\n      and:\n${notWords}`);
+	});
+	// Drawn by the MoonSync Book Browser plugin: a card per word (definition, the sentence it came from, the book).
+	const words = [
+		"  - type: moonsync-words",
+		"    name: Words",
+		"    filters:",
+		"      and:",
+		`        - file.inFolder(${JSON.stringify(vocabFolder)})`,
+		"    sort:",
+		"      - property: added",
+		"        direction: DESC",
+		"    icon: book-a",
+	].join("\n");
+	const insights = views.findIndex((v) => v.includes("type: moonsync-insights"));
+	views.splice(insights < 0 ? views.length : insights, 0, words);
+	const props = [
+		"  note.definition:",
+		"    displayName: Definition",
+		"  note.part_of_speech:",
+		"    displayName: Part of speech",
+		"  note.context:",
+		"    displayName: Context",
+		"  note.book:",
+		"    displayName: Book",
+		"  note.added:",
+		"    displayName: Added",
+		"  note.reviews:",
+		"    displayName: Reviews",
+	].join("\n");
+	return `${head}\n${props}\nviews:\n${views.join("\n")}`;
 }
 
 const BROWSER_BASE = `formulas:

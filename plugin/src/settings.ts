@@ -188,6 +188,27 @@ export class MoonSyncSettingTab extends PluginSettingTab {
 			if (this.plugin.settings.koreaderSyncPath) {
 				this.validateKOReaderPath(this.plugin.settings.koreaderSyncPath, koreaderValidationEl);
 			}
+
+			new Setting(container)
+				.setName("Sync vocabulary")
+				.setDesc("Words from KOReader's Vocabulary builder (synced by syncest as vocab.json) become notes in a Vocabulary folder, with their definition, the sentence you found them in and the book. They're listed in the Book Browser's Words tab.")
+				.addToggle((toggle) =>
+					toggle.setValue(this.plugin.settings.syncVocabulary).onChange(async (value) => {
+						this.plugin.settings.syncVocabulary = value;
+						await this.plugin.saveSettings();
+					})
+				);
+
+			new Setting(container)
+				.setName("Merriam-Webster dictionary key")
+				.setDesc("For definitions (free Collegiate Dictionary key from dictionaryapi.com). Leave empty to use the Synonymous plugin's key if it's set up, or else the Free Dictionary.")
+				.addText((text) => {
+					text.inputEl.type = "password";
+					text.setValue(this.plugin.settings.dictionaryKey).onChange(async (value) => {
+						this.plugin.settings.dictionaryKey = value.trim();
+						await this.plugin.saveSettings();
+					});
+				});
 		}
 
 		// --- Output ---

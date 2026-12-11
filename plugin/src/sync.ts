@@ -6,6 +6,7 @@ import { fetchAllBooks as fetchKOReaderBooks, KOReaderBookData } from "./parser/
 import { generateKOReaderBookNote, mergeKOReaderNote, computeKOReaderHash } from "./writer/koreader-markdown";
 import { generateBookNote, generateFilename, generateBaseFile, formatHighlight } from "./writer/markdown";
 import { pullHardcoverStatuses } from "./status";
+import { syncVocabulary } from "./vocabulary";
 import { fetchBookInfo, downloadCover, batchFetchBookInfo, BookInfoResult } from "./covers";
 import { MoonSyncSettings, BookData } from "./types";
 import { loadCache, saveCache, getCachedInfo, setCachedInfo, BookInfoCache } from "./cache";
@@ -299,6 +300,7 @@ export interface SyncResult {
 	errors: string[];
 	failedBooks: { title: string; error: string }[];
 	hardcoverUpdated?: number;
+	wordsAdded?: number;
 }
 
 /**
@@ -1201,6 +1203,16 @@ export async function syncFromMoonReader(
 			result.manualBooksAdded = customBooks.length;
 		}
 
+		// Words from KOReader's Vocabulary builder, one note each, for the Book Browser's Words tab.
+		// Runs on every sync, so the Vocabulary sections in book notes come back after any note rewrite.
+		try {
+			progressNotice.setMessage("MoonSync: Syncing vocabulary...");
+			const vocab = await syncVocabulary(app, settings);
+			result.wordsAdded = vocab.created;
+		} catch (error) {
+			console.debug("MoonSync: vocabulary sync failed", error);
+		}
+
 		// Reading status from Hardcover, for every linked note (not just this sync's source).
 		try {
 			await pullHardcoverStatuses(app, settings);
@@ -1212,7 +1224,8 @@ export async function syncFromMoonReader(
 		if (settings.generateBaseFile) {
 			const baseFilePath = normalizePath(`${baseOutputPath}/${settings.baseFileName}.base`);
 			const baseExists = await app.vault.adapter.exists(baseFilePath);
-			if (result.booksCreated > 0 || result.booksUpdated > 0 || result.booksDeleted > 0 || !baseExists) {
+			const outdated = baseExists && await app.vault.adapter.read(baseFilePath) !== generateBaseFile(settings);
+			if (result.booksCreated > 0 || result.booksUpdated > 0 || result.booksDeleted > 0 || !baseExists || outdated) {
 				await updateBaseFile(app, baseOutputPath, settings);
 			}
 		}

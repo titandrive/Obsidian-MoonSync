@@ -17,7 +17,9 @@ export function cleanForSearch(str: string): string {
  */
 export function escapeYaml(str: string): string {
 	// Metadata from book APIs isn't always the string its type says; never fail a note over it.
-	return String(str ?? "").replace(/"/g, '\\"').replace(/\n/g, " ");
+	// Backslashes too (Merriam-Webster writes pronunciations as \ˈfe-kənd\): in a double-quoted YAML string a lone
+	// backslash starts an escape, and an unknown one makes the whole front matter unreadable.
+	return String(str ?? "").replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, " ");
 }
 
 /**

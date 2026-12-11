@@ -274,6 +274,18 @@ Note: Enabling/disabling these options will show/hide the feature in real time.
 - **Sort Order** - Control how highlights are ordered in your book notes: by position in book (first to last or last to first) or by date added (oldest first or newest first). Default: Position in book (first to last).
 - **Regenerate All Notes** - Force all book notes to be rewritten with the current settings. Useful after changing the sort order.
 
+### Vocabulary
+
+With KOReader enabled, MoonSync also brings in the words you look up in KOReader's **Vocabulary builder** (syncest uploads them as `vocab.json`). Each word gets a note in `Books/Vocabulary/` with:
+
+- Its definition and part of speech, from Merriam-Webster when you have a dictionary key (or the Synonymous plugin's key), otherwise from the Free Dictionary
+- The sentence you found it in, and a link to the book's note
+- When you added it and how often you've reviewed it in KOReader
+
+Your own notes under **My notes** are kept across syncs. Each word is looked up once (up to 150 new words per sync). The Book Browser's **Words** tab lists them all. KOReader doesn't record the page a word was on, so there's no page number.
+
+Settings (KOReader tab): **Sync vocabulary** turns it on or off, and **Merriam-Webster dictionary key** sets the key.
+
 ### Book Browser Tab
 - **Generate Book Browser** - Control whether MoonSync generates the Book Browser base. MoonSync, by default, creates it on first sync. Disabling this will delete the base file.
 - **Book Browser Name** - By default, the base is named `Book Browser`. You can change the name here.
