@@ -317,6 +317,8 @@ Reading status comes from Hardcover, not from progress: mark a book read, paused
 
 The same pull writes `hardcover_pages`, the book's printed page count on Hardcover (the edition you picked there, if any). A note's `page_count` can be off: for KOReader books it was the number of pages on your screen, which grows with the font size, and Google Books or Open Library sometimes return another edition or a collection. The Book Browser's Pages column and Insights use `hardcover_pages` when a note has it.
 
+It also writes `hardcover_rating`, your rating on Hardcover (0.5 to 5), and removes it when you clear the rating there. The Book Browser's Table has a Rating column. The MoonSync Book Browser plugin shows the stars on each cover and can filter All books and Finished by rating; MoonSync keeps that filter when it rewrites the base.
+
 MoonSync only creates the base; on its own it shows as a plain base, and the Insights tab needs the companion plugin. Install [MoonSync Book Browser](https://github.com/titandrive/MoonSync-Book-Browser) on every device you browse your books on (including phones, where MoonSync itself doesn't run) for a plain toolbar with an always-open search box (Ctrl+F, or the **Search books** command), status and highlight badges on each cover, and the Insights tab.
 
 Earlier versions made a `1. Library Index` note and a `2. Books Database` base. The Book Browser replaces both: when you update, MoonSync moves them to the trash and creates the Book Browser.

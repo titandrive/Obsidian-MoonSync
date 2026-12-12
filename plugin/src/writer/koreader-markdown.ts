@@ -265,6 +265,8 @@ export function mergeKOReaderNote(
 	// The printed page count from Hardcover (see status.ts): the generator never writes it either.
 	const hcPages = existingContent.match(/^hardcover_pages: .+$/m);
 	if (hcPages) hardcoverFields.push(hcPages[0]);
+	const hcRating = existingContent.match(/^hardcover_rating: .+$/m);
+	if (hcRating) hardcoverFields.push(hcRating[0]);
 
 	let fresh = generateKOReaderBookNote(bookData, settings, cachedInfo, coverPath, readingTime);
 

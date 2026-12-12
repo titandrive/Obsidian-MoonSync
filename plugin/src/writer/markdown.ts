@@ -240,6 +240,36 @@ export function generateBaseFile(settings: MoonSyncSettings): string {
 	return `${filters}\n${withWordsTab(BROWSER_BASE, getVocabularyPath(settings))}`;
 }
 
+/**
+ * The rating filter the MoonSync Book Browser puts on the All books and Finished views from its Filter menu: one rule on
+ * hardcover_rating ("4 stars and up", "5 stars", "Not rated"). MoonSync owns the rest of the base and rewrites it
+ * when it's out of date; this rule is carried over, so a filter you picked stays until you clear it.
+ */
+/** The tabs the rating filter narrows. */
+export const RATING_VIEWS = ["All books", "Finished"];
+const RATING_RULE = /^        - '(hardcover_rating (?:>=|==) [0-5](?:\.5)?|!hardcover_rating)'\n/m;
+
+/** The rating rule in a Book Browser base, if one is set. */
+export function ratingFilter(base: string): string | null {
+	return RATING_RULE.exec(base)?.[1] ?? null;
+}
+
+/** The base with All books filtered by `rule` (or by nothing, for null). */
+export function withRatingFilter(base: string, rule: string | null): string {
+	let out = base.replace(new RegExp(RATING_RULE.source, "gm"), "");
+	if (!rule) return out;
+	for (const name of RATING_VIEWS) {
+		const view = out.indexOf(`    name: ${name}\n`);
+		if (view < 0) continue;
+		const and = out.indexOf("      and:\n", view);
+		const next = out.indexOf("\n  - type:", view);
+		if (and < 0 || (next >= 0 && and > next)) continue;
+		const at = and + "      and:\n".length;
+		out = `${out.slice(0, at)}        - '${rule}'\n${out.slice(at)}`;
+	}
+	return out;
+}
+
 /** Where word notes from KOReader's Vocabulary builder go: with the KOReader book notes, since they're KOReader's. */
 export function getVocabularyPath(settings: MoonSyncSettings): string {
 	return normalizePath(`${settings.outputFolder}/KOReader/Vocabulary`);
@@ -308,6 +338,8 @@ properties:
     displayName: Published
   formula.pages:
     displayName: Pages
+  note.hardcover_rating:
+    displayName: Rating
   note.highlights_count:
     displayName: Highlights
   note.notes_count:
@@ -416,6 +448,7 @@ views:
       - file.name
       - author
       - formula.status
+      - hardcover_rating
       - formula.pct
       - highlights_count
       - last_read

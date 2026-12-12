@@ -7,7 +7,8 @@
 // KOReader (pages on your screen, which grow with the font size) or Google Books / Open Library (sometimes another
 // edition or a collection), so the Book Browser and Insights go by hardcover_pages when there is one. Notes not linked
 // to Hardcover get it too when their title (and author) match a book in your Hardcover library, and their
-// hardcover_status with it, so a book you marked read on Hardcover counts as read here.
+// hardcover_status with it, so a book you marked read on Hardcover counts as read here. Your rating comes along as
+// hardcover_rating.
 
 import { App, TFile, normalizePath } from "obsidian";
 import { HARDCOVER_STATUS_NAMES, HardcoverLibraryBook, fetchHardcoverLibrary } from "./hardcover";
@@ -45,6 +46,8 @@ export async function pullHardcoverStatuses(app: App, settings: MoonSyncSettings
 		else if (book) want.hardcover_status = HARDCOVER_STATUS_NAMES[book.statusId ?? -1] ?? null;
 		// Keep the last page count Hardcover gave if it has none now; never invent one.
 		if (book?.pages) want.hardcover_pages = String(book.pages);
+		// Your rating on Hardcover (half stars too); removed when you clear it there. The Book Browser shows it.
+		if (linked || book) want.hardcover_rating = book?.rating ? String(book.rating) : null;
 		const updates = Object.entries(want).filter(([k, v]) => (field(fm, k) ?? null) !== v);
 		if (!updates.length) continue;
 		await setFields(app, file, Object.fromEntries(updates));
@@ -82,7 +85,7 @@ async function setFields(app: App, file: TFile, fields: Record<string, string | 
 		let fm = m[1];
 		for (const [key, value] of Object.entries(fields)) {
 			fm = fm.replace(new RegExp(`^${key}:.*\\n?`, "gm"), "").replace(/\n+$/, "");
-			if (value !== null) fm += `\n${key}: ${/^\d+$/.test(value) ? value : `"${value}"`}`;
+			if (value !== null) fm += `\n${key}: ${/^\d+(\.\d+)?$/.test(value) ? value : `"${value}"`}`;
 		}
 		return `---\n${fm}\n---` + text.slice(m[0].length);
 	});

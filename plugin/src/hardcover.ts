@@ -226,12 +226,14 @@ export interface HardcoverLibraryBook {
 	authors: string[];
 	/** Printed pages: the edition you picked on Hardcover, else the book's, else its default editions'. */
 	pages: number | null;
+	/** Your rating, 0.5 to 5, or null when you haven't rated it. */
+	rating: number | null;
 }
 
 /** Every book in the user's Hardcover library, with its status and page count. One request. */
 export async function fetchHardcoverLibrary(token: string): Promise<HardcoverLibraryBook[]> {
 	await rateLimitDelay();
-	const json = await hardcoverGraphQL(`query { me { user_books { book_id status_id edition { pages }
+	const json = await hardcoverGraphQL(`query { me { user_books { book_id status_id rating edition { pages }
 		book { title pages contributions { author { name } } default_physical_edition { pages } default_ebook_edition { pages } } } } }`, token);
 	const out: HardcoverLibraryBook[] = [];
 	for (const ub of json?.data?.me?.[0]?.user_books ?? []) {
@@ -245,6 +247,7 @@ export async function fetchHardcoverLibrary(token: string): Promise<HardcoverLib
 			title: b.title ?? "",
 			authors: (b.contributions ?? []).map((c: any) => c?.author?.name).filter(Boolean),
 			pages,
+			rating: Number(ub.rating) > 0 ? Number(ub.rating) : null,
 		});
 	}
 	return out;

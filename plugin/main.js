@@ -295,7 +295,7 @@ async function hardcoverGraphQL(query, token, variables) {
 async function fetchHardcoverLibrary(token) {
   var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k;
   await rateLimitDelay();
-  const json = await hardcoverGraphQL(`query { me { user_books { book_id status_id edition { pages }
+  const json = await hardcoverGraphQL(`query { me { user_books { book_id status_id rating edition { pages }
 		book { title pages contributions { author { name } } default_physical_edition { pages } default_ebook_edition { pages } } } } }`, token);
   const out = [];
   for (const ub of (_d = (_c = (_b = (_a = json == null ? void 0 : json.data) == null ? void 0 : _a.me) == null ? void 0 : _b[0]) == null ? void 0 : _c.user_books) != null ? _d : []) {
@@ -311,7 +311,8 @@ async function fetchHardcoverLibrary(token) {
         var _a2;
         return (_a2 = c == null ? void 0 : c.author) == null ? void 0 : _a2.name;
       }).filter(Boolean),
-      pages
+      pages,
+      rating: Number(ub.rating) > 0 ? Number(ub.rating) : null
     });
   }
   return out;
@@ -8630,6 +8631,9 @@ function mergeKOReaderNote(existingContent, bookData, settings, cachedInfo, cove
   const hcPages = existingContent.match(/^hardcover_pages: .+$/m);
   if (hcPages)
     hardcoverFields.push(hcPages[0]);
+  const hcRating = existingContent.match(/^hardcover_rating: .+$/m);
+  if (hcRating)
+    hardcoverFields.push(hcRating[0]);
   let fresh = generateKOReaderBookNote(bookData, settings, cachedInfo, coverPath, readingTime);
   if (hardcoverFields.length > 0) {
     fresh = fresh.replace(/\n---\n/, `
@@ -8816,6 +8820,31 @@ function generateBaseFile(settings) {
   return `${filters}
 ${withWordsTab(BROWSER_BASE, getVocabularyPath(settings))}`;
 }
+var RATING_VIEWS = ["All books", "Finished"];
+var RATING_RULE = /^        - '(hardcover_rating (?:>=|==) [0-5](?:\.5)?|!hardcover_rating)'\n/m;
+function ratingFilter(base) {
+  var _a, _b;
+  return (_b = (_a = RATING_RULE.exec(base)) == null ? void 0 : _a[1]) != null ? _b : null;
+}
+function withRatingFilter(base, rule) {
+  let out = base.replace(new RegExp(RATING_RULE.source, "gm"), "");
+  if (!rule)
+    return out;
+  for (const name of RATING_VIEWS) {
+    const view = out.indexOf(`    name: ${name}
+`);
+    if (view < 0)
+      continue;
+    const and = out.indexOf("      and:\n", view);
+    const next = out.indexOf("\n  - type:", view);
+    if (and < 0 || next >= 0 && and > next)
+      continue;
+    const at = and + "      and:\n".length;
+    out = `${out.slice(0, at)}        - '${rule}'
+${out.slice(at)}`;
+  }
+  return out;
+}
 function getVocabularyPath(settings) {
   return (0, import_obsidian5.normalizePath)(`${settings.outputFolder}/KOReader/Vocabulary`);
 }
@@ -8888,6 +8917,8 @@ properties:
     displayName: Published
   formula.pages:
     displayName: Pages
+  note.hardcover_rating:
+    displayName: Rating
   note.highlights_count:
     displayName: Highlights
   note.notes_count:
@@ -8996,6 +9027,7 @@ views:
       - file.name
       - author
       - formula.status
+      - hardcover_rating
       - formula.pct
       - highlights_count
       - last_read
@@ -9051,6 +9083,8 @@ async function pullHardcoverStatuses(app, settings) {
       want.hardcover_status = (_i = HARDCOVER_STATUS_NAMES[(_h = book.statusId) != null ? _h : -1]) != null ? _i : null;
     if (book == null ? void 0 : book.pages)
       want.hardcover_pages = String(book.pages);
+    if (linked || book)
+      want.hardcover_rating = (book == null ? void 0 : book.rating) ? String(book.rating) : null;
     const updates = Object.entries(want).filter(([k, v]) => {
       var _a2;
       return ((_a2 = field(fm, k)) != null ? _a2 : null) !== v;
@@ -9093,7 +9127,7 @@ async function setFields(app, file, fields) {
       fm = fm.replace(new RegExp(`^${key}:.*\\n?`, "gm"), "").replace(/\n+$/, "");
       if (value !== null)
         fm += `
-${key}: ${/^\d+$/.test(value) ? value : `"${value}"`}`;
+${key}: ${/^\d+(\.\d+)?$/.test(value) ? value : `"${value}"`}`;
     }
     return `---
 ${fm}
@@ -10878,7 +10912,8 @@ hardcover_highlights_synced_at: ${hResult.newSyncedAt}
     if (settings.generateBaseFile) {
       const baseFilePath = (0, import_obsidian10.normalizePath)(`${baseOutputPath}/${settings.baseFileName}.base`);
       const baseExists = await app.vault.adapter.exists(baseFilePath);
-      const outdated = baseExists && await app.vault.adapter.read(baseFilePath) !== generateBaseFile(settings);
+      const existingBase = baseExists ? await app.vault.adapter.read(baseFilePath) : null;
+      const outdated = existingBase !== null && existingBase !== withRatingFilter(generateBaseFile(settings), ratingFilter(existingBase));
       if (result.booksCreated > 0 || result.booksUpdated > 0 || result.booksDeleted > 0 || !baseExists || outdated) {
         await updateBaseFile(app, baseOutputPath, settings);
       }
@@ -11530,7 +11565,8 @@ async function updateBaseFile(app, outputPath, settings) {
   const baseFilePath = (0, import_obsidian10.normalizePath)(`${outputPath}/${settings.baseFileName}.base`);
   const content = generateBaseFile(settings);
   if (await app.vault.adapter.exists(baseFilePath)) {
-    await app.vault.adapter.write(baseFilePath, content);
+    const existing = await app.vault.adapter.read(baseFilePath);
+    await app.vault.adapter.write(baseFilePath, withRatingFilter(content, ratingFilter(existing)));
   } else {
     await app.vault.create(baseFilePath, content);
   }

@@ -4,7 +4,7 @@ import { parseAnnotationFiles } from "./parser/annotations";
 import { readFile } from "fs/promises";
 import { fetchAllBooks as fetchKOReaderBooks, KOReaderBookData } from "./parser/koreader";
 import { generateKOReaderBookNote, mergeKOReaderNote, computeKOReaderHash } from "./writer/koreader-markdown";
-import { generateBookNote, generateFilename, generateBaseFile, formatHighlight } from "./writer/markdown";
+import { generateBookNote, generateFilename, generateBaseFile, formatHighlight, ratingFilter, withRatingFilter } from "./writer/markdown";
 import { pullHardcoverStatuses } from "./status";
 import { syncVocabulary } from "./vocabulary";
 import { fetchBookInfo, downloadCover, batchFetchBookInfo, BookInfoResult } from "./covers";
@@ -1224,7 +1224,8 @@ export async function syncFromMoonReader(
 		if (settings.generateBaseFile) {
 			const baseFilePath = normalizePath(`${baseOutputPath}/${settings.baseFileName}.base`);
 			const baseExists = await app.vault.adapter.exists(baseFilePath);
-			const outdated = baseExists && await app.vault.adapter.read(baseFilePath) !== generateBaseFile(settings);
+			const existingBase = baseExists ? await app.vault.adapter.read(baseFilePath) : null;
+			const outdated = existingBase !== null && existingBase !== withRatingFilter(generateBaseFile(settings), ratingFilter(existingBase));
 			if (result.booksCreated > 0 || result.booksUpdated > 0 || result.booksDeleted > 0 || !baseExists || outdated) {
 				await updateBaseFile(app, baseOutputPath, settings);
 			}
@@ -2229,7 +2230,9 @@ async function updateBaseFile(app: App, outputPath: string, settings: MoonSyncSe
 	const content = generateBaseFile(settings);
 
 	if (await app.vault.adapter.exists(baseFilePath)) {
-		await app.vault.adapter.write(baseFilePath, content);
+		// Keep the Book Browser's rating filter, if one is on.
+		const existing = await app.vault.adapter.read(baseFilePath);
+		await app.vault.adapter.write(baseFilePath, withRatingFilter(content, ratingFilter(existing)));
 	} else {
 		await app.vault.create(baseFilePath, content);
 	}
