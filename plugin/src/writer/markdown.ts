@@ -442,6 +442,15 @@ views:
     imageFit: cover
     imageAspectRatio: 1.5
     cardSize: 160
+  - type: moonsync-quotes
+    name: Quotes
+    filters:
+      and:
+        - highlights_count > 0
+    sort:
+      - property: file.name
+        direction: ASC
+    icon: quote
   - type: table
     name: Table
     order:
