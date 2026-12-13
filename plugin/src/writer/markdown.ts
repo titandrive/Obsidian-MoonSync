@@ -425,23 +425,6 @@ views:
     imageFit: cover
     imageAspectRatio: 1.5
     cardSize: 160
-  - type: cards
-    name: Most highlighted
-    filters:
-      and:
-        - highlights_count > 0
-    order:
-      - file.name
-      - formula.details
-      - highlights_count
-    sort:
-      - property: highlights_count
-        direction: DESC
-    icon: highlighter
-    image: note.cover
-    imageFit: cover
-    imageAspectRatio: 1.5
-    cardSize: 160
   - type: moonsync-quotes
     name: Quotes
     filters:

@@ -309,7 +309,7 @@ MoonSync generates a base, `Book Browser.base`, in your books folder. It updates
 - **Reading** - Books marked Currently reading on Hardcover, most recently read first
 - **Finished** - Books marked Read on Hardcover, grouped by the year you finished them
 - **By author** - Books grouped by author
-- **Most highlighted** - Books with highlights, most first
+- **Quotes** - Your highlights, book by book, most highlighted books first (drawn by the Book Browser plugin)
 - **Table** - Title, author, status, progress, highlights, last read, series, genres, pages, published date and source
 - **Insights** - Totals (books, finished, reading, highlights, pages read), what you're reading now, books finished per year, top authors, genres and series, publication decades, longest books, and highlights per book and author. Click a tile to switch tabs, a bar to pick one of its books, or a title to open it
 
@@ -317,7 +317,7 @@ Reading status comes from Hardcover, not from progress: mark a book read, paused
 
 The same pull writes `hardcover_pages`, the book's printed page count on Hardcover (the edition you picked there, if any). A note's `page_count` can be off: for KOReader books it was the number of pages on your screen, which grows with the font size, and Google Books or Open Library sometimes return another edition or a collection. The Book Browser's Pages column and Insights use `hardcover_pages` when a note has it.
 
-The MoonSync Book Browser plugin draws a Quotes tab in the base: your highlights, book by book or all together, with search, a Random button and Copy.
+The MoonSync Book Browser plugin draws a Quotes tab in the base: your highlights, book by book or all together, with search and Copy.
 
 It also writes `hardcover_rating`, your rating on Hardcover (0.5 to 5), and removes it when you clear the rating there. The Book Browser's Table has a Rating column. The MoonSync Book Browser plugin shows the stars on each cover and can filter All books and Finished by rating; MoonSync keeps that filter when it rewrites the base.
 

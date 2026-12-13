@@ -6712,7 +6712,7 @@ var MoonSyncSettingTab = class extends import_obsidian2.PluginSettingTab {
     );
   }
   displayBrowserTab(container) {
-    new import_obsidian2.Setting(container).setName("Book browser").setDesc("A base of all your books: cover cards in tabs (All books, Reading, Finished, By author, Most highlighted), a table, and an Insights tab. Install the MoonSync Book Browser plugin on each device you browse on for its toolbar search, card badges and Insights.").setHeading();
+    new import_obsidian2.Setting(container).setName("Book browser").setDesc("A base of all your books: cover cards in tabs (All books, Reading, Finished, By author, Quotes), a table, and an Insights tab. Install the MoonSync Book Browser plugin on each device you browse on for its toolbar search, card badges and Insights.").setHeading();
     new import_obsidian2.Setting(container).setName("Generate book browser").setDesc("Create and update the book browser base. Turning this off will delete it.").addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.generateBaseFile).onChange(async (value) => {
         this.plugin.settings.generateBaseFile = value;
@@ -9000,23 +9000,6 @@ views:
       - property: published_date
         direction: ASC
     icon: user
-    image: note.cover
-    imageFit: cover
-    imageAspectRatio: 1.5
-    cardSize: 160
-  - type: cards
-    name: Most highlighted
-    filters:
-      and:
-        - highlights_count > 0
-    order:
-      - file.name
-      - formula.details
-      - highlights_count
-    sort:
-      - property: highlights_count
-        direction: DESC
-    icon: highlighter
     image: note.cover
     imageFit: cover
     imageAspectRatio: 1.5
